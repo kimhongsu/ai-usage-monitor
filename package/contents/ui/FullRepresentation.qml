@@ -1,6 +1,7 @@
 /*
     SPDX-License-Identifier: MIT
-    Popup with the details of every limit. Reads root.usage / root.nowSec.
+    Popup with the details of every limit, one section per enabled provider.
+    Reads root.enabledIds / root.provider(id) / root.nowSec.
 */
 
 import QtQuick
@@ -13,10 +14,6 @@ import org.kde.plasma.plasmoid
 PlasmaExtras.Representation {
     id: full
 
-    readonly property var u: root.usage
-    readonly property bool hasError: !!u && !u.ok && !!u.error
-    readonly property bool inCooldown: !!u && !!u.cooldown_until && u.cooldown_until > root.nowSec
-    readonly property var models: u && Array.isArray(u.models) ? u.models : []
     readonly property string directionWord: root.showRemaining ? i18nc("percentage of a limit", "left") : i18nc("percentage of a limit", "used")
 
     Layout.minimumWidth: Kirigami.Units.gridUnit * 18
@@ -54,7 +51,7 @@ PlasmaExtras.Representation {
             Kirigami.Heading {
                 Layout.fillWidth: true
                 level: 3
-                text: i18n("Claude Code Usage")
+                text: i18n("AI Usage Monitor")
                 elide: Text.ElideRight
             }
             PlasmaComponents.BusyIndicator {
@@ -62,15 +59,6 @@ PlasmaExtras.Representation {
                 Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
                 running: root.loading
                 visible: root.loading
-            }
-            PlasmaComponents.ToolButton {
-                icon.name: "internet-services"
-                display: PlasmaComponents.AbstractButton.IconOnly
-                text: i18n("Open Claude usage page")
-                onClicked: Qt.openUrlExternally(root.usagePageUrl)
-                PlasmaComponents.ToolTip.text: text
-                PlasmaComponents.ToolTip.visible: hovered
-                PlasmaComponents.ToolTip.delay: Kirigami.Units.toolTipDelay
             }
             PlasmaComponents.ToolButton {
                 icon.name: "view-refresh"
@@ -125,6 +113,147 @@ PlasmaExtras.Representation {
         }
     }
 
+    // One provider: heading with the usage page button, messages, limits, credits, last update.
+    component ProviderSection: ColumnLayout {
+        id: prov
+        property string providerId
+        readonly property var u: root.provider(providerId)
+        readonly property string name: root.providerName(providerId)
+        readonly property string pageUrl: root.usagePageUrl(providerId)
+        readonly property bool hasError: !!u && !u.ok && !!u.error
+        readonly property bool inCooldown: !!u && !!u.cooldown_until && u.cooldown_until > root.nowSec
+        readonly property var models: u && Array.isArray(u.models) ? u.models : []
+
+        Layout.fillWidth: true
+        spacing: Kirigami.Units.largeSpacing
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 4
+                text: prov.name
+                elide: Text.ElideRight
+            }
+            PlasmaComponents.ToolButton {
+                visible: prov.pageUrl !== ""
+                icon.name: "internet-services"
+                display: PlasmaComponents.AbstractButton.IconOnly
+                text: i18n("Open %1 usage page", prov.name)
+                onClicked: Qt.openUrlExternally(prov.pageUrl)
+                PlasmaComponents.ToolTip.text: text
+                PlasmaComponents.ToolTip.visible: hovered
+                PlasmaComponents.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: prov.hasError
+            type: prov.u && prov.u.stale ? Kirigami.MessageType.Warning : Kirigami.MessageType.Error
+            text: {
+                if (!prov.hasError)
+                    return ""
+                var parts = [root.errorTitle(prov.u.error, prov.name)]
+                if (prov.u.error.message)
+                    parts.push(prov.u.error.message)
+                var hint = root.errorHint(prov.u.error, prov.providerId)
+                if (hint)
+                    parts.push(hint)
+                return parts.join("\n")
+            }
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: prov.inCooldown
+            type: Kirigami.MessageType.Information
+            text: visible ? i18n("The usage API asked to wait (Retry-After). Next request in %1.", root.countdownText(prov.u.cooldown_until)) : ""
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: !!prov.u && !!prov.u.stale && !prov.hasError
+            type: Kirigami.MessageType.Warning
+            text: i18n("Showing cached data.")
+        }
+
+        PlasmaComponents.Label {
+            Layout.fillWidth: true
+            visible: !root.hasData(prov.u) && !prov.hasError
+            text: root.loading ? i18n("Loading usage…") : i18n("No usage data yet")
+            opacity: 0.7
+            wrapMode: Text.Wrap
+        }
+
+        LimitSection {
+            visible: !!prov.u && !!prov.u.session && prov.u.session.available
+            title: i18n("Session (5 hours)")
+            limit: prov.u ? prov.u.session : null
+        }
+
+        LimitSection {
+            visible: !!prov.u && !!prov.u.weekly && prov.u.weekly.available
+            title: i18n("Weekly (7 days)")
+            limit: prov.u ? prov.u.weekly : null
+        }
+
+        Repeater {
+            model: prov.models
+            delegate: LimitSection {
+                required property var modelData
+                visible: !!modelData.available
+                title: i18n("Weekly: %1", modelData.label || modelData.id || "")
+                limit: modelData
+            }
+        }
+
+        // Extra usage credits.
+        ColumnLayout {
+            id: creditsBox
+            readonly property var credits: prov.u && prov.u.credits ? prov.u.credits : null
+            Layout.fillWidth: true
+            visible: !!credits && credits.available
+            spacing: Kirigami.Units.smallSpacing
+
+            RowLayout {
+                Layout.fillWidth: true
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    text: i18n("Extra usage credits")
+                    font.weight: Font.DemiBold
+                }
+                PlasmaComponents.Label {
+                    text: creditsBox.visible ? "$" + Number(creditsBox.credits.balance || 0).toFixed(2) : ""
+                }
+            }
+            PlasmaComponents.ProgressBar {
+                Layout.fillWidth: true
+                from: 0
+                to: 100
+                value: creditsBox.visible ? root.shownPercent(creditsBox.credits.percentage) : 0
+            }
+            PlasmaComponents.Label {
+                Layout.fillWidth: true
+                visible: creditsBox.visible && Number(creditsBox.credits.total || 0) > 0
+                text: visible ? i18n("$%1 remaining of $%2", Number(creditsBox.credits.remaining || 0).toFixed(2), Number(creditsBox.credits.total || 0).toFixed(2)) : ""
+                opacity: 0.7
+                font: Kirigami.Theme.smallFont
+            }
+        }
+
+        PlasmaComponents.Label {
+            Layout.fillWidth: true
+            visible: !!prov.u && !!prov.u.fetched_at
+            text: visible ? i18n("Last updated: %1 (%2)", full.absoluteTime(prov.u.fetched_at), full.agoText(prov.u.fetched_at)) : ""
+            opacity: 0.7
+            font: Kirigami.Theme.smallFont
+            wrapMode: Text.Wrap
+        }
+    }
+
     PlasmaComponents.ScrollView {
         anchors.fill: parent
         contentWidth: availableWidth
@@ -135,113 +264,33 @@ PlasmaExtras.Representation {
             width: parent.width
             spacing: Kirigami.Units.largeSpacing
 
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                visible: full.hasError
-                type: full.u && full.u.stale ? Kirigami.MessageType.Warning : Kirigami.MessageType.Error
-                text: {
-                    if (!full.hasError)
-                        return ""
-                    var parts = [root.errorTitle(full.u.error)]
-                    if (full.u.error.message)
-                        parts.push(full.u.error.message)
-                    var hint = root.errorHint(full.u.error)
-                    if (hint)
-                        parts.push(hint)
-                    return parts.join("\n")
-                }
-            }
-
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                visible: full.inCooldown
-                type: Kirigami.MessageType.Information
-                text: visible ? i18n("The usage API asked to wait (Retry-After). Next request in %1.", root.countdownText(full.u.cooldown_until)) : ""
-            }
-
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                visible: !!full.u && !!full.u.stale && !full.hasError
-                type: Kirigami.MessageType.Warning
-                text: i18n("Showing cached data.")
-            }
-
             PlasmaExtras.PlaceholderMessage {
                 Layout.fillWidth: true
-                visible: !root.hasData(full.u) && !full.hasError
+                visible: !root.snapshot
                 iconName: "utilities-system-monitor"
                 text: root.loading ? i18n("Loading usage…") : i18n("No usage data yet")
             }
 
-            LimitSection {
-                visible: !!full.u && !!full.u.session && full.u.session.available
-                title: i18n("Session (5 hours)")
-                limit: full.u ? full.u.session : null
-            }
-
-            LimitSection {
-                visible: !!full.u && !!full.u.weekly && full.u.weekly.available
-                title: i18n("Weekly (7 days)")
-                limit: full.u ? full.u.weekly : null
-            }
-
             Repeater {
-                model: full.models
-                delegate: LimitSection {
+                model: root.snapshot ? root.enabledIds : []
+
+                delegate: ColumnLayout {
+                    id: entry
                     required property var modelData
-                    visible: !!modelData.available
-                    title: i18n("Weekly: %1", modelData.label || modelData.id || "")
-                    limit: modelData
-                }
-            }
+                    required property int index
 
-            // Extra usage credits.
-            ColumnLayout {
-                id: creditsBox
-                readonly property var credits: full.u && full.u.credits ? full.u.credits : null
-                Layout.fillWidth: true
-                visible: !!credits && credits.available
-                spacing: Kirigami.Units.smallSpacing
-
-                RowLayout {
                     Layout.fillWidth: true
-                    PlasmaComponents.Label {
+                    spacing: Kirigami.Units.largeSpacing
+
+                    Kirigami.Separator {
                         Layout.fillWidth: true
-                        text: i18n("Extra usage credits")
-                        font.weight: Font.DemiBold
+                        visible: entry.index > 0
                     }
-                    PlasmaComponents.Label {
-                        text: creditsBox.visible ? "$" + Number(creditsBox.credits.balance || 0).toFixed(2) : ""
+
+                    ProviderSection {
+                        providerId: entry.modelData
                     }
                 }
-                PlasmaComponents.ProgressBar {
-                    Layout.fillWidth: true
-                    from: 0
-                    to: 100
-                    value: creditsBox.visible ? root.shownPercent(creditsBox.credits.percentage) : 0
-                }
-                PlasmaComponents.Label {
-                    Layout.fillWidth: true
-                    visible: creditsBox.visible && Number(creditsBox.credits.total || 0) > 0
-                    text: visible ? i18n("$%1 remaining of $%2", Number(creditsBox.credits.remaining || 0).toFixed(2), Number(creditsBox.credits.total || 0).toFixed(2)) : ""
-                    opacity: 0.7
-                    font: Kirigami.Theme.smallFont
-                }
-            }
-
-            Kirigami.Separator {
-                Layout.fillWidth: true
-                visible: footer.visible
-            }
-
-            PlasmaComponents.Label {
-                id: footer
-                Layout.fillWidth: true
-                visible: !!full.u && !!full.u.fetched_at
-                text: visible ? i18n("Last updated: %1 (%2)", full.absoluteTime(full.u.fetched_at), full.agoText(full.u.fetched_at)) : ""
-                opacity: 0.7
-                font: Kirigami.Theme.smallFont
-                wrapMode: Text.Wrap
             }
         }
     }
