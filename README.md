@@ -1,129 +1,132 @@
+<!-- LANGUAGE_SWITCHER -->
+**English** | [한국어](docs/i18n/README.ko.md) | [日本語](docs/i18n/README.ja.md) | [简体中文](docs/i18n/README.zh-CN.md) | [Español](docs/i18n/README.es.md) | [हिन्दी](docs/i18n/README.hi.md)
+<!-- /LANGUAGE_SWITCHER -->
+
 # AI Usage Monitor for KDE Plasma 6
 
-AI 코딩 도구의 사용량 한도(5시간 session, 7일 weekly 등)를 KDE Plasma 6 패널에 보여 주는 위젯입니다.
-Windows용 [Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor)의
-기본 위젯(classic 테마)과 동작을 Plasma 6로 옮겼습니다.
+A KDE Plasma 6 panel widget that shows the usage limits of AI coding tools: how much of the 5-hour session window and the 7-day weekly window you have used, and how long until each one resets.
 
-- 지금 지원하는 provider: **Claude Code**
-- 추가 예정: Codex 등 (설정 화면에 "coming soon"으로 보입니다)
+This project is a KDE Plasma port of [Claude Code Usage Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor) by Code Zeno, a Windows taskbar widget. The original widget's look (its default classic theme) and its usage polling rules have been adapted to the KDE Plasma 6 environment.
 
-화면 구성:
+| Dark panel | Light panel |
+|---|---|
+| ![Widget on a dark panel](docs/images/panel-dark.png) | ![Widget on a light panel](docs/images/panel-light.png) |
 
-- 패널: 켠 provider마다 `5h`/`7d` 두 줄의 막대와 사용률·리셋까지 남은 시간, 원본 tray 아이콘 형태의 숫자 배지.
-  provider가 여럿이면 원본처럼 막대 칸 수를 `ceil(10 / provider 수)`로 줄여 가로로 나란히 놓습니다.
-- 마우스를 올리면: 원본 tooltip과 같은 요약(`Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`)을 provider마다 한 줄씩
-- 클릭하면: provider마다 5h/7d/모델별 한도/추가 credits 상세, 리셋 시각, 마지막 갱신 시각, 오류·cooldown 안내, 사용량 페이지 버튼
-- 오른쪽 클릭: 지금 새로고침, provider별 사용량 페이지 열기, 갱신 주기(1분/5분/15분/1시간), 남은 양 표시 전환
+- Supported now: **Claude Code**
+- Planned: Codex and more (the settings page already lists Codex as "coming soon")
 
-구성은 두 부분입니다.
+## Features
 
-| 부분 | 위치 | 역할 |
+- **Panel:** for each enabled provider, two rows (`5h`, `7d`) of 10-segment bars with the usage percentage and the time until reset (`40% · 2h`), plus a number badge like the original tray icon. The badge colour moves from orange through amber to red as usage reaches 50%, 70%, 85% and 95%.
+- **Several providers:** as in the original, each provider gets its own block, placed side by side, and the bars shrink to `ceil(10 / number of providers)` segments.
+- **Tooltip:** one summary line per provider, for example `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`.
+- **Popup (left click):** per-provider details: session, weekly and per-model limits, extra credits, reset times, last update time, errors and cooldown notices, and a button that opens the provider's usage page.
+- **Context menu (right click):** refresh now, open a provider's usage page, update every 1/5/15/60 minutes, and show remaining usage instead of used usage.
+- Works on horizontal and vertical panels, follows light and dark Plasma themes, and has no telemetry.
+
+## How it works
+
+| Part | Location | Role |
 |---|---|---|
-| backend | `backend/` (Rust) → `~/.local/bin/ai-usage-backend` | provider별 자격 증명으로 usage API를 조회하고 JSON 한 줄(schema 2)을 출력 |
-| applet | `package/` (QML) → `io.github.kimhongsu.aiusagemonitor` | backend를 주기적으로 실행해 패널에 표시 |
+| backend | `backend/` (Rust) → `~/.local/bin/ai-usage-backend` | Reads each provider's local sign-in, calls its usage API and prints one line of JSON |
+| applet | `package/` (QML) → `io.github.kimhongsu.aiusagemonitor` | Runs the backend on a timer and draws the panel widget |
 
-설계와 이름 규칙은 [`docs/DESIGN.md`](docs/DESIGN.md)에 있습니다.
+Provider-specific code lives only in provider adaptors (`backend/src/providers/<id>/` and the `PROVIDERS` table in `package/contents/code/format.js`). The design and naming rules are in [`docs/DESIGN.md`](docs/DESIGN.md).
 
-## 원본 크레딧과 라이선스
+## Requirements
 
-- 원본: [CodeZeno/Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor),
-  Copyright (C) 2026 Code Zeno Pty Ltd, MIT License
-- 이 프로젝트도 MIT License입니다. 원본 저작권 고지를 포함한 전문은 [`LICENSE`](LICENSE)를 보세요.
-- 원본에서 옮긴 것은 기본 위젯 UI와 Claude Code 조회 로직입니다. 다른 provider, Theme Studio, 자동 업데이트는 옮기지 않았습니다.
+- KDE Plasma 6.0 or later (Wayland or X11) with `kpackagetool6`
+- A Rust toolchain (`cargo`); [rustup](https://rustup.rs) is recommended. `install.sh` looks for `~/.cargo/bin/cargo` first.
+- For Claude Code: be signed in to Claude Code (`~/.claude/.credentials.json`, or the directory set in `CLAUDE_CONFIG_DIR`). When the token has expired, the backend runs `claude -p .` so that Claude Code refreshes its own token, as the original app does, so `claude` must be on your `PATH`.
 
-## 요구 사항
-
-- KDE Plasma 6 (6.0 이상, Wayland/X11 모두), `kpackagetool6`
-- Rust toolchain (`cargo`, [rustup](https://rustup.rs) 권장). `install.sh`는 `~/.cargo/bin/cargo`를 먼저 찾습니다.
-- Claude Code provider: Claude Code에 로그인되어 있어야 합니다(`~/.claude/.credentials.json`, 또는 `CLAUDE_CONFIG_DIR`).
-  토큰이 만료되면 backend가 원본처럼 `claude -p .`를 실행해 Claude Code가 토큰을 갱신하게 하므로 `claude`가 PATH에 있어야 합니다.
-
-## 설치
+## Installation
 
 ```bash
-git clone <this repository> ai-usage-monitor
+git clone https://github.com/kimhongsu/ai-usage-monitor.git
 cd ai-usage-monitor
 scripts/install.sh
 ```
 
-`install.sh`가 하는 일:
+`install.sh` does the following:
 
-1. `cargo build --release`로 backend를 빌드합니다.
-2. `~/.local/bin/ai-usage-backend`에 설치합니다.
-3. 이전 이름으로 설치된 것이 있으면 지웁니다(아래 "이전 버전에서 옮겨 오기").
-4. `kpackagetool6 --type Plasma/Applet`로 applet을 설치합니다. 이미 설치되어 있으면 upgrade 합니다.
+1. Builds the backend with `cargo build --release`.
+2. Installs it as `~/.local/bin/ai-usage-backend`.
+3. Installs the applet with `kpackagetool6 --type Plasma/Applet`, or upgrades it if it is already installed.
 
-backend를 다시 빌드하지 않고 applet만 갱신하려면 `scripts/install.sh --no-build`를 쓰세요.
-
-upgrade 후 패널에 바뀐 QML이 바로 반영되지 않으면 Plasma를 다시 시작합니다.
+Use `scripts/install.sh --no-build` to update only the applet without rebuilding the backend. If the panel does not pick up the new QML after an upgrade, restart Plasma:
 
 ```bash
 systemctl --user restart plasma-plasmashell
 ```
 
-### 이전 버전에서 옮겨 오기
+## Adding the widget to a panel
 
-이전 버전은 Claude Code 전용 이름(`ai.usagemonitor.claudecode` applet, `claude-usage-backend` 바이너리)으로 설치되었습니다.
-`install.sh`는 이 둘이 있으면 안내 로그를 남기고 지웁니다.
+1. Right-click the panel and choose **Add or Manage Widgets…**
+2. Search for `AI Usage Monitor` and drag it onto the panel.
 
-- applet id가 바뀌었으므로 패널에 있던 이전 위젯은 사라집니다. 아래 순서로 **AI Usage Monitor**를 다시 추가하세요. 이전 위젯의 설정은 옮겨지지 않습니다.
-- 이전 상태 디렉터리 `~/.local/state/claude-usage-monitor/`는 더 이상 쓰지 않습니다. 필요 없으면 직접 지우세요.
+## Settings
 
-## 패널에 추가하기
+Right-click the widget and choose **Configure AI Usage Monitor…**
 
-1. 패널을 오른쪽 클릭 → **Add or Manage Widgets…** (위젯 추가)
-2. `AI Usage Monitor`를 검색해 패널로 끌어다 놓습니다.
-
-## 설정
-
-위젯을 오른쪽 클릭 → **Configure AI Usage Monitor…**
-
-| 항목 | 기본값 | 설명 |
+| Setting | Default | Description |
 |---|---|---|
-| Providers | Claude Code | 패널과 popup에 보여 줄 provider. 켠 순서대로 놓입니다. 하나는 꼭 켜 두어야 합니다. backend가 아직 지원하지 않는 provider는 "(coming soon)"으로 비활성 표시됩니다 |
-| Update frequency | 15분 | 1~60분, 1분 단위 (원본과 같음). 오른쪽 클릭 메뉴에서도 1분/5분/15분/1시간을 고를 수 있습니다 |
-| Usage direction | Used | `Used`는 사용한 비율, `Remaining`은 남은 비율로 표시 (원본 Settings > Display > Usage direction) |
-| Show usage badge | 켜짐 | 원본 tray 아이콘처럼 provider마다 사용률 숫자 배지 표시 |
-| Show divider | 켜짐 | 패널 위젯 왼쪽 구분선 표시 |
-| Backend path | 비어 있음 | 비우면 `$HOME/.local/bin/ai-usage-backend`. `~/`로 시작하는 경로도 됩니다 |
+| Providers | Claude Code | Providers to show, in the order they were turned on |
+| Update frequency | 15 minutes | 1 to 60 minutes, in 1-minute steps (same as the original) |
+| Usage direction | Used | `Used` shows what has been used; `Remaining` shows what is left |
+| Show usage badge | On | Shows the number badge |
+| Show divider | On | Shows the divider on the left of the widget |
+| Backend path | Empty | Empty means `$HOME/.local/bin/ai-usage-backend`. Paths starting with `~/` also work |
 
-## 1분 주기와 Retry-After cooldown
+## Short update intervals and Retry-After
 
-갱신 주기를 1분으로 짧게 잡아도 API를 과하게 부르지 않도록 backend가 원본 규칙을 provider마다 따로 적용합니다.
+You can update as often as every minute. The backend follows the original app's rules so that it does not hammer the usage API:
 
-- usage API가 `429`를 돌려주면 `Retry-After` 헤더 값만큼(최대 15분, 헤더가 없으면 60초) 요청을 멈춥니다.
-  5xx는 `Retry-After` 헤더가 있을 때만 같은 방식으로 멈춥니다. 성공 응답(2xx)을 받으면 cooldown이 풀립니다.
-  이 cooldown 동안 backend는 그 provider에 네트워크 요청을 하지 않고 마지막 성공 데이터를 `stale`로 표시해 돌려줍니다.
-  popup에는 "Next request in …"으로 남은 시간이 나옵니다.
-- **지금 새로고침**(`poll --force`)은 cooldown 중에도 1분에 한 번만 시도합니다(cooldown 시작 또는 직전 시도부터 60초). 이 시도가 실패해도 원래 cooldown 만료 시각은 바뀌지 않습니다.
-- 상태는 `${XDG_STATE_HOME:-~/.local/state}/ai-usage-monitor/providers/<id>.json`에 provider별로 저장되므로 Plasma를 다시 시작해도 cooldown이 유지됩니다.
-- 위젯은 조회 중에는 다음 타이머 tick을 건너뛰고, 절전에서 깨어나면 몇 초 뒤 한 번 다시 조회합니다.
+- When the usage API answers `429`, the backend stops sending requests to that provider for the `Retry-After` time (at most 15 minutes, 60 seconds when the header is missing). A `5xx` answer pauses requests only when it carries a `Retry-After` header. A successful answer ends the pause.
+- During the pause the backend sends no requests and returns the last good data marked as stale. The popup shows the time left before the next request.
+- **Refresh now** tries at most once a minute during a pause. A failed try does not move the end of the pause.
+- The state is saved per provider in `${XDG_STATE_HOME:-~/.local/state}/ai-usage-monitor/providers/`, so the pause survives a Plasma restart.
 
-## 문제 해결
+The usage API limits requests per account. If other tools or widgets poll the same account, they share that limit, and `429` answers become more likely.
 
-위젯에 오류가 보이면 터미널에서 backend를 직접 실행해 보세요. 진단 로그는 stderr로 나오며 토큰은 출력하지 않습니다.
+## Troubleshooting
+
+If the widget shows an error, run the backend in a terminal. Diagnostic logs go to stderr, and tokens are never printed.
 
 ```bash
-~/.local/bin/ai-usage-backend poll --provider claude --verbose
-~/.local/bin/ai-usage-backend providers    # backend가 지원하는 provider 목록
+~/.local/bin/ai-usage-backend poll --verbose
 ```
 
-| 증상 | 확인할 것 |
+| Symptom | What to check |
 |---|---|
-| `Backend not found` | `scripts/install.sh`를 실행했는지, 설정의 Backend path가 맞는지 |
-| `Claude Code credentials not found` / `Claude Code authentication error` | 터미널에서 `claude` 실행 후 `/login` |
-| `… is not supported by the backend` | backend를 최신으로 다시 설치하거나 설정에서 그 provider를 끄세요 |
-| `Usage API rate limited` | Retry-After cooldown 중입니다. 표시된 시간이 지나면 자동으로 다시 조회합니다 |
-| `Network error` | 네트워크 연결. 마지막 데이터는 `stale`로 계속 보입니다 |
-| 바뀐 설정/코드가 반영되지 않음 | `systemctl --user restart plasma-plasmashell` |
+| `Backend not found` | Run `scripts/install.sh`, or check the backend path in the settings |
+| `Claude Code credentials not found` or an authentication error | Run `claude` in a terminal and sign in with `/login` |
+| `Usage API rate limited` | A Retry-After pause is active. The widget tries again by itself when it ends |
+| `Network error` | Check your connection. The last data stays visible, marked as stale |
+| Changes do not show up | `systemctl --user restart plasma-plasmashell` |
 
-Plasma 쪽 로그는 `journalctl --user -f -t plasmashell`로 볼 수 있습니다.
+Plasma's own log: `journalctl --user -f -t plasmashell`.
 
-## 제거
+## Uninstalling
 
 ```bash
 scripts/install.sh --uninstall
 ```
 
-applet과 `~/.local/bin/ai-usage-backend`를 지웁니다(이전 이름으로 남은 applet과 backend도 함께 지웁니다).
-캐시 상태(`~/.local/state/ai-usage-monitor/`)는 남겨 두므로 필요하면 직접 지우세요.
+This removes the applet and `~/.local/bin/ai-usage-backend`. The cached state in `~/.local/state/ai-usage-monitor/` is kept; delete it yourself if you no longer need it.
+
+## Development
+
+```bash
+cd backend
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+To add a provider, add an adaptor under `backend/src/providers/<id>/`, register it in `backend/src/providers/mod.rs`, and add an entry to the `PROVIDERS` table in `package/contents/code/format.js`. See [`docs/DESIGN.md`](docs/DESIGN.md).
+
+## Credits and license
+
+- Original project: [CodeZeno/Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor), Copyright (C) 2026 Code Zeno Pty Ltd, MIT License.
+- This port is also released under the MIT License. See [`LICENSE`](LICENSE) for the full text, including the original copyright notice.
+- This is an unofficial port. It is not affiliated with or endorsed by Code Zeno or Anthropic.
