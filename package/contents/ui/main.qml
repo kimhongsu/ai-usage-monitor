@@ -11,6 +11,8 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5Support
 
+import "../code/format.js" as Format
+
 PlasmoidItem {
     id: root
 
@@ -67,29 +69,16 @@ PlasmoidItem {
     // ---- Shared helpers (popup and tooltip) ----
 
     // Percentage in the configured direction (the backend always sends "used").
+    // Delegates to format.js so the popup and tooltip match the panel.
     function shownPercent(p) {
-        var v = Number(p) || 0
-        v = Math.max(0, Math.min(100, v))
-        return root.showRemaining ? 100 - v : v
+        return Format.displayValue(p, root.showRemaining ? "remaining" : "used")
     }
 
     // Original reset_countdown(): two units at most ("3d 4h", "1h 23m", "12m", "40s", "now").
     function countdownText(resetsAt) {
         if (resetsAt === null || resetsAt === undefined)
             return ""
-        var seconds = Math.max(0, Math.floor(Number(resetsAt) - root.nowSec))
-        var days = Math.floor(seconds / 86400)
-        var hours = Math.floor((seconds % 86400) / 3600)
-        var minutes = Math.floor((seconds % 3600) / 60)
-        if (days > 0)
-            return i18nc("countdown: days and hours", "%1d %2h", days, hours)
-        if (hours > 0)
-            return i18nc("countdown: hours and minutes", "%1h %2m", hours, minutes)
-        if (minutes > 0)
-            return i18nc("countdown: minutes", "%1m", minutes)
-        if (seconds > 0)
-            return i18nc("countdown: seconds", "%1s", seconds)
-        return i18nc("countdown: reset time reached", "now")
+        return Format.resetCountdown(resetsAt, root.nowSec)
     }
 
     function errorTitle(error) {
