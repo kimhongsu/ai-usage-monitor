@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
-# Build and install the Claude Code Usage Monitor Plasma 6 applet.
+# Build and install the AI Usage Monitor Plasma 6 applet.
 #
 #   scripts/install.sh               build backend, install it and the applet
 #   scripts/install.sh --no-build    install without rebuilding the backend
 #   scripts/install.sh --uninstall   remove the applet and the backend binary
 set -euo pipefail
 
-readonly APPLET_ID="ai.usagemonitor.claudecode"
-readonly BIN_NAME="claude-usage-backend"
+readonly APPLET_ID="io.github.kimhongsu.aiusagemonitor"
+readonly BIN_NAME="ai-usage-backend"
+
+# Names used by earlier versions. They are cleaned up on install and uninstall.
+readonly LEGACY_APPLET_ID="ai.usagemonitor.claudecode"
+readonly LEGACY_BIN_NAME="claude-usage-backend"
+readonly LEGACY_STATE_NAME="claude-usage-monitor"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bin_dir="${HOME}/.local/bin"
 bin_path="${bin_dir}/${BIN_NAME}"
-state_dir="${XDG_STATE_HOME:-${HOME}/.local/state}/claude-usage-monitor"
+state_root="${XDG_STATE_HOME:-${HOME}/.local/state}"
+state_dir="${state_root}/ai-usage-monitor"
+legacy_bin_path="${bin_dir}/${LEGACY_BIN_NAME}"
+legacy_state_dir="${state_root}/${LEGACY_STATE_NAME}"
 
 usage() {
     cat <<EOF
@@ -21,6 +29,8 @@ Usage: $(basename "$0") [--no-build] [--uninstall] [-h|--help]
   (default)     Build the backend with cargo (release), install it to
                 ${bin_path} and install or upgrade the
                 Plasma applet ${APPLET_ID} with kpackagetool6.
+                An applet or backend left by an earlier version
+                (${LEGACY_APPLET_ID}, ${LEGACY_BIN_NAME}) is removed.
   --no-build    Skip the cargo build and install the existing release binary.
   --uninstall   Remove the applet and ${bin_path}.
                 The state directory ${state_dir} is left in place.
@@ -36,7 +46,24 @@ require_kpackagetool() {
 }
 
 applet_installed() {
-    kpackagetool6 --type Plasma/Applet --show "${APPLET_ID}" >/dev/null 2>&1
+    kpackagetool6 --type Plasma/Applet --show "${1:-${APPLET_ID}}" >/dev/null 2>&1
+}
+
+# Earlier versions were installed as a Claude Code only applet. Remove that
+# applet and its backend so only one copy stays on the system.
+remove_legacy() {
+    if applet_installed "${LEGACY_APPLET_ID}"; then
+        log "Removing the previous applet ${LEGACY_APPLET_ID} (renamed to ${APPLET_ID})"
+        log "Note: widgets of the old applet disappear from panels. Add \"AI Usage Monitor\" again."
+        kpackagetool6 --type Plasma/Applet --remove "${LEGACY_APPLET_ID}"
+    fi
+    if [[ -e "${legacy_bin_path}" ]]; then
+        log "Removing the previous backend ${legacy_bin_path} (renamed to ${BIN_NAME})"
+        rm -f "${legacy_bin_path}"
+    fi
+    if [[ -d "${legacy_state_dir}" ]]; then
+        log "Note: the previous state directory ${legacy_state_dir} is no longer used. You can delete it."
+    fi
 }
 
 find_cargo() {
@@ -94,6 +121,7 @@ uninstall() {
         log "Removing ${bin_path}"
         rm -f "${bin_path}"
     fi
+    remove_legacy
     log "Done. Cached state, if any, remains in ${state_dir}"
 }
 
@@ -119,9 +147,10 @@ main() {
         build_backend
     fi
     install_backend
+    remove_legacy
     install_applet
 
-    log "Done. Add \"Claude Code Usage Monitor\" to a panel via Add or Manage Widgets."
+    log "Done. Add \"AI Usage Monitor\" to a panel via Add or Manage Widgets."
     log "After an upgrade, restart Plasma to load the new QML: systemctl --user restart plasma-plasmashell"
 }
 
