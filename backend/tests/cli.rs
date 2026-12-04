@@ -18,6 +18,7 @@ fn poll_without_credentials_prints_one_json_line_and_exits_zero() {
             .args(args)
             .env("HOME", &root)
             .env("CLAUDE_CONFIG_DIR", root.join("claude"))
+            .env("CODEX_HOME", root.join("codex"))
             .env("XDG_STATE_HOME", root.join("state"))
             .env("PATH", "/nonexistent")
             .output()
@@ -28,7 +29,14 @@ fn poll_without_credentials_prints_one_json_line_and_exits_zero() {
         let json: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
         assert_eq!(json["schema"], 2);
         assert!(json["now"].is_i64());
-        assert_eq!(json["providers"].as_array().unwrap().len(), 1);
+        assert_eq!(json["providers"].as_array().unwrap().len(), 2);
+        let codex = &json["providers"][1];
+        assert_eq!(codex["id"], "codex");
+        assert_eq!(codex["error"]["kind"], "no_credentials");
+        assert_eq!(
+            codex["source"],
+            root.join("codex/auth.json").display().to_string()
+        );
         let json = &json["providers"][0];
         assert_eq!(json["id"], "claude");
         assert_eq!(json["name"], "Claude Code");
@@ -68,7 +76,10 @@ fn providers_lists_the_registered_providers() {
         .unwrap();
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(stdout, "[{\"id\":\"claude\",\"name\":\"Claude Code\"}]\n");
+    assert_eq!(
+        stdout,
+        "[{\"id\":\"claude\",\"name\":\"Claude Code\"},{\"id\":\"codex\",\"name\":\"Codex\"}]\n"
+    );
 }
 
 #[test]
