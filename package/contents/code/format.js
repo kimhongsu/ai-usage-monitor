@@ -7,9 +7,14 @@
 // - reset_countdown : src/window/widget_tooltip.rs `reset_countdown`
 // - poll 상태       : src/window.rs `poll_display_state`
 // - display/headline: src/theme_engine/theme_data_context.rs `insert_provider`
-// - 색상/배지       : src/themes/classic-usage-widget.json (main, claude-tray-icon)
+// - 색상/배지       : src/themes/classic-usage-widget.json (main, <provider>-tray-icon)
 //
-// 입력 `usage`는 backend `poll` 출력(schema 1) JSON 객체입니다.
+// 입력 `usage`는 backend `poll` 출력(schema 2)의 provider 객체 하나입니다
+// (`snapshot.providers[i]`: ok, stale, error, session, weekly, credits, models ...).
+//
+// provider에 따라 달라지는 데이터(표시 이름, 색상, 배지 모양, 사용량 페이지 URL,
+// 로그인 안내, 패널에 따로 보여 줄 모델)는 아래 PROVIDERS 표 한 곳에만 둡니다.
+// 나머지 함수와 QML은 provider id로 이 표를 조회할 뿐 특정 provider를 알지 못합니다.
 
 var DEFAULT_STRINGS = {
     sessionWindow: "5h",
@@ -21,41 +26,186 @@ var DEFAULT_STRINGS = {
     second: "s"
 };
 
-// 원본 classic-usage-widget 기본 테마 색상 (dark / light)
+// 원본 classic-usage-widget 기본 테마의 provider 공통 색상 (dark / light)
 var DARK_PALETTE = {
     dividerLeft: "#505050",
     dividerRight: "#282828",
     label: "#888888",
-    fill: "#D97757",
     track: "#444444",
-    value: "#F09A7A",
-    credits: "#F5A623",
-    modelFill: "#7C6BB0",
-    modelValue: "#B5A8E0"
+    credits: "#F5A623"
 };
 
 var LIGHT_PALETTE = {
     dividerLeft: "#A0A0A0",
     dividerRight: "#E6E6E6",
     label: "#404040",
-    fill: "#D97757",
     track: "#AAAAAA",
-    value: "#A94F32",
-    credits: "#C77700",
-    modelFill: "#7C6BB0",
-    modelValue: "#5B4B8A"
+    credits: "#C77700"
 };
 
-// claude-tray-icon: 배경 위에 단계별 색을 opacity로 겹쳐 그림.
-// render 조건은 headline.percentage > start, opacity는 session.percentage 기준
-// (원본 테마 그대로의 동작).
-var BADGE_BASE = "#D97757";
-var BADGE_STEPS = [
-    { color: "#D08540", start: 50, span: 20 },
-    { color: "#CC8C20", start: 70, span: 15 },
-    { color: "#C45020", start: 85, span: 10 },
-    { color: "#B82020", start: 95, span: 5 }
-];
+// ---------------------------------------------------------------------------
+// Provider 표 (provider 전용 데이터는 여기에만)
+//
+//   name          backend가 이름을 주지 않을 때(첫 응답 전 등) 쓰는 표시 이름
+//   supported     backend가 조회할 수 있는가 (false면 설정에서 고를 수 없음)
+//   enabledByDefault  enabledProviders가 비었을 때 켤 provider
+//   usageUrl      사용량 웹 페이지 ("" = 없음, 메뉴/버튼 숨김)
+//   loginHint     인증 오류일 때 보여 줄 안내 ("" = 일반 문구)
+//   panelModel    패널에 따로 열/줄을 두는 모델 id (models[].id, "" = 없음)
+//   colors        dark/light: fill(막대), value(값 텍스트), modelFill, modelValue
+//   badge         배지(원본 <id>-tray-icon) 모양
+//     style "steps"  : base 사각형 위에 경고 단계 색을 opacity로 겹침
+//     style "outline": outer 사각형 안에 fill 사각형(inset 3/64). headline이
+//                      highAt 이상이면 outline/fill 색을 뒤집음. 데이터가 없으면 placeholder 글자
+// ---------------------------------------------------------------------------
+var PROVIDERS = {
+    claude: {
+        name: "Claude Code",
+        supported: true,
+        enabledByDefault: true,
+        usageUrl: "https://claude.ai/settings/usage",
+        loginHint: "Run 'claude' in a terminal, then use '/login' and follow the prompts.",
+        panelModel: "fable",
+        colors: {
+            dark: { fill: "#D97757", value: "#F09A7A", modelFill: "#7C6BB0", modelValue: "#B5A8E0" },
+            light: { fill: "#D97757", value: "#A94F32", modelFill: "#7C6BB0", modelValue: "#5B4B8A" }
+        },
+        // claude-tray-icon: 레이어 표시는 headline.percentage > start,
+        // opacity는 session.percentage 기준 (원본 테마 그대로의 동작).
+        badge: {
+            style: "steps",
+            base: "#D97757",
+            radius: 1,
+            text: "#FFFFFF",
+            placeholder: "",
+            steps: [
+                { color: "#D08540", start: 50, span: 20 },
+                { color: "#CC8C20", start: 70, span: 15 },
+                { color: "#C45020", start: 85, span: 10 },
+                { color: "#B82020", start: 95, span: 5 }
+            ]
+        }
+    },
+    codex: {
+        name: "Codex",
+        supported: false,           // backend adaptor 준비 전
+        enabledByDefault: false,
+        usageUrl: "",               // 원본에 사용량 웹 페이지 링크가 없음
+        loginHint: "Run 'codex login' in a terminal and follow the prompts.",
+        panelModel: "",
+        colors: {
+            dark: { fill: "#F5F5F5", value: "#F5F5F5", modelFill: "#F5F5F5", modelValue: "#F5F5F5" },
+            light: { fill: "#1F1F1F", value: "#1F1F1F", modelFill: "#1F1F1F", modelValue: "#1F1F1F" }
+        },
+        // codex-tray-icon
+        badge: {
+            style: "outline",
+            outer: "#FFFFFF",
+            fill: "#111111",
+            text: "#FFFFFF",
+            highAt: 90,
+            radius: 3,
+            innerRadius: 1,
+            placeholder: "C"
+        }
+    }
+};
+
+// 표에 없는 provider id: 중립 색 (원본 기본 테마 공통 회색 계열).
+var NEUTRAL_COLORS = {
+    dark: { fill: "#B0B0B0", value: "#D0D0D0", modelFill: "#B0B0B0", modelValue: "#D0D0D0" },
+    light: { fill: "#5A5A5A", value: "#3A3A3A", modelFill: "#5A5A5A", modelValue: "#3A3A3A" }
+};
+
+function neutralBadge(id) {
+    return {
+        style: "outline",
+        outer: "#FFFFFF",
+        fill: "#5A5A5A",
+        text: "#FFFFFF",
+        highAt: 90,
+        radius: 3,
+        innerRadius: 1,
+        placeholder: String(id || "?").charAt(0).toUpperCase()
+    };
+}
+
+// id로 provider 정보를 돌려줍니다. 모르는 id도 항상 같은 모양의 객체를 돌려줍니다.
+function providerInfo(id) {
+    var p = PROVIDERS.hasOwnProperty(id) ? PROVIDERS[id] : null;
+    if (p) {
+        return p;
+    }
+    return {
+        name: String(id || ""),
+        supported: true,
+        enabledByDefault: false,
+        usageUrl: "",
+        loginHint: "",
+        panelModel: "",
+        colors: NEUTRAL_COLORS,
+        badge: neutralBadge(id)
+    };
+}
+
+// 설정 화면에 나열할 알려진 provider id (표 순서).
+function knownProviderIds() {
+    var out = [];
+    for (var id in PROVIDERS) {
+        out.push(id);
+    }
+    return out;
+}
+
+function defaultProviderIds() {
+    var out = [];
+    for (var id in PROVIDERS) {
+        if (PROVIDERS[id].enabledByDefault) {
+            out.push(id);
+        }
+    }
+    return out;
+}
+
+// 표시 이름: backend가 준 name을 먼저, 없으면 표의 name, 그것도 없으면 id.
+function providerName(id, usage) {
+    if (usage && usage.name) {
+        return String(usage.name);
+    }
+    return providerInfo(id).name || String(id || "");
+}
+
+function providerColors(id, dark) {
+    var c = providerInfo(id).colors || NEUTRAL_COLORS;
+    return dark ? c.dark : c.light;
+}
+
+function panelModelId(id) {
+    return providerInfo(id).panelModel || "";
+}
+
+// 패널 블록 하나의 배치 상태 (원본 classic-usage-widget의 render 조건들).
+//   weeklyOnly : 7d만 있음 (`weekly.available && !session.available`)
+//   modelId    : 패널에 따로 보여 줄 모델 id ("" = 없음)
+//   modelRow   : weeklyOnly이고 모델이 있으면 2행이 모델 주간 한도
+//   modelColumn: 5h가 있고 모델이 있으면 오른쪽에 모델 열 (1행 8칸 막대, 2행 텍스트)
+function panelLayout(usage, providerId) {
+    var weeklyOnly = windowAvailable(usage, "weekly") && !windowAvailable(usage, "session");
+    var modelId = panelModelId(providerId);
+    var hasModel = modelId !== "" && modelAvailable(usage, modelId);
+    return {
+        weeklyOnly: weeklyOnly,
+        modelId: modelId,
+        modelAvailable: hasModel,
+        modelRow: weeklyOnly && hasModel,
+        modelColumn: hasModel && !weeklyOnly
+    };
+}
+
+// 원본 classic-usage-widget: 켜진 provider 수에 따른 막대 칸 수 `ceil(10 / max(1, providers.count))`.
+function segmentsForCount(count) {
+    return Math.ceil(10 / Math.max(1, Math.floor(num(count, 1))));
+}
 
 function strings(overrides) {
     var out = {};
@@ -176,7 +326,7 @@ function creditsAvailable(usage) {
     return windowAvailable(usage, "credits");
 }
 
-// 원본 `claude.available` (provider 데이터가 있는가)에 해당합니다.
+// 원본 `<provider>.available` (provider 데이터가 있는가)에 해당합니다.
 function providerAvailable(usage) {
     return windowAvailable(usage, "session") || windowAvailable(usage, "weekly")
         || creditsAvailable(usage);
@@ -208,7 +358,7 @@ function windowPercentage(usage, key) {
     return w ? num(w.percentage, 0) : 0;
 }
 
-// 막대 값 (`claude.session.display` 등).
+// 막대 값 (`<provider>.session.display` 등).
 function windowDisplay(usage, key, direction) {
     return displayValue(windowPercentage(usage, key), direction);
 }
@@ -245,7 +395,7 @@ function formatLine(display, resetsAt, nowSec, overrides) {
     return text + " · " + formatDurationShort(reset - num(nowSec, 0), overrides);
 }
 
-// 원본 format_usage_line (`{claude.<window>.display:usage_line}`).
+// 원본 format_usage_line (`{<provider>.<window>.display:usage_line}`).
 // key: "session" | "weekly"
 function usageLine(usage, key, direction, nowSec, loading, overrides) {
     var state = pollState(usage, loading);
@@ -260,7 +410,7 @@ function usageLine(usage, key, direction, nowSec, loading, overrides) {
     return formatLine(windowDisplay(usage, key, direction), w ? w.resets_at : 0, nowSec, overrides);
 }
 
-// 모델별 주간 한도 (원본 `claude.model.fable.display:usage_line`, dynamic limit).
+// 모델별 주간 한도 (원본 `<provider>.model.<id>.display:usage_line`, dynamic limit).
 function modelUsageLine(usage, modelId, direction, nowSec, loading, overrides) {
     var state = pollState(usage, loading);
     if (state.loading) {
@@ -285,7 +435,7 @@ function creditsBalance(usage) {
     return num(c.balance, num(c.remaining, 0));
 }
 
-// 원본 `${claude.credits.balance:0.00}`
+// 원본 `${<provider>.credits.balance:0.00}`
 function creditsText(usage) {
     return "$" + creditsBalance(usage).toFixed(2);
 }
@@ -307,54 +457,73 @@ var BADGE_FONT_ONE = 50 / 64;
 var BADGE_FONT_TWO = 42 / 64;
 var BADGE_FONT_THREE = 30 / 64;
 
-// 원본 claude-tray-icon 재현.
-// 반환: { base, layers: [{color, opacity}], text, fontRatio }
-// text가 ""이면 숫자 없이 색 사각형만 그립니다 (로딩/오류/데이터 없음).
-function badgeState(usage, loading, direction) {
-    var headline = headlinePercentage(usage);
-    var session = windowPercentage(usage, "session");
-    var layers = [];
-    for (var i = 0; i < BADGE_STEPS.length; ++i) {
-        var step = BADGE_STEPS[i];
-        var visible = headline > step.start;
-        layers.push({
-            color: step.color,
-            opacity: visible ? clamp((session - step.start) / step.span, 0, 1) : 0
-        });
+// 배지 숫자와 글꼴 크기 (원본 tray icon의 one/two/three-digit, credit 요소).
+// 반환: { text, ratio, big }  big = 3자리 이상(credits 표기에서 글자색이 바뀌는 구간)
+function badgeNumber(usage, direction) {
+    if (creditsAvailable(usage)) {
+        var balance = creditsBalance(usage);
+        if (balance < 9.5) {
+            return { text: formatInteger(balance), ratio: BADGE_FONT_ONE, big: false };
+        }
+        if (balance < 99.5) {
+            return { text: formatInteger(balance), ratio: BADGE_FONT_TWO, big: false };
+        }
+        if (balance < 999.5) {
+            return { text: formatInteger(balance), ratio: BADGE_FONT_THREE, big: true };
+        }
+        return { text: (balance / 1000).toFixed(1) + "k", ratio: BADGE_FONT_THREE, big: true };
     }
+    var shown = displayValue(headlinePercentage(usage), direction);
+    var ratio = shown < 9.5 ? BADGE_FONT_ONE : (shown < 99.5 ? BADGE_FONT_TWO : BADGE_FONT_THREE);
+    return { text: formatInteger(shown), ratio: ratio, big: false };
+}
 
+// 원본 <provider>-tray-icon 재현.
+// 반환: { rects: [{color, opacity, inset, radius}], text, textColor, fontRatio }
+//   rects는 아래에서 위 순서로 그리는 사각형. inset/radius는 64px 아이콘 기준 px.
+//   text가 ""이면 숫자 없이 사각형만 그립니다 (로딩/오류/데이터 없음).
+function badgeState(usage, loading, direction, providerId) {
+    var style = providerInfo(providerId).badge || neutralBadge(providerId);
+    var headline = headlinePercentage(usage);
     var state = pollState(usage, loading);
-    var text = "";
-    var ratio = BADGE_FONT_ONE;
-    if (state.pollOk && providerAvailable(usage)) {
-        if (creditsAvailable(usage)) {
-            var balance = creditsBalance(usage);
-            if (balance < 9.5) {
-                text = formatInteger(balance);
-                ratio = BADGE_FONT_ONE;
-            } else if (balance < 99.5) {
-                text = formatInteger(balance);
-                ratio = BADGE_FONT_TWO;
-            } else if (balance < 999.5) {
-                text = formatInteger(balance);
-                ratio = BADGE_FONT_THREE;
-            } else {
-                text = (balance / 1000).toFixed(1) + "k";
-                ratio = BADGE_FONT_THREE;
-            }
+    var hasNumber = state.pollOk && providerAvailable(usage);
+    var number = hasNumber ? badgeNumber(usage, direction) : null;
+    var rects = [];
+    var textColor = style.text || "#FFFFFF";
+
+    if (style.style === "steps") {
+        var session = windowPercentage(usage, "session");
+        rects.push({ color: style.base, opacity: 1, inset: 0, radius: style.radius });
+        var steps = style.steps || [];
+        for (var i = 0; i < steps.length; ++i) {
+            var step = steps[i];
+            var visible = headline > step.start;
+            rects.push({
+                color: step.color,
+                opacity: visible ? clamp((session - step.start) / step.span, 0, 1) : 0,
+                inset: 0,
+                radius: style.radius
+            });
+        }
+    } else {
+        // outline: 평소에는 outer 테두리 + fill 안쪽 + text 색 숫자,
+        // highAt 이상이면 fill 테두리 + outer 안쪽 + fill 색 숫자.
+        var high = headline >= style.highAt;
+        rects.push({ color: high ? style.fill : style.outer, opacity: 1, inset: 0, radius: style.radius });
+        rects.push({ color: high ? style.outer : style.fill, opacity: 1, inset: 3, radius: style.innerRadius });
+        if (number && creditsAvailable(usage)) {
+            // 원본: credits 1~2자리는 text 색, 3자리 이상은 fill 색.
+            textColor = number.big ? style.fill : style.text;
         } else {
-            var shown = displayValue(headline, direction);
-            text = formatInteger(shown);
-            if (shown < 9.5) {
-                ratio = BADGE_FONT_ONE;
-            } else if (shown < 99.5) {
-                ratio = BADGE_FONT_TWO;
-            } else {
-                ratio = BADGE_FONT_THREE;
-            }
+            textColor = high ? style.fill : style.text;
         }
     }
-    return { base: BADGE_BASE, layers: layers, text: text, fontRatio: ratio };
+
+    if (number) {
+        return { rects: rects, text: number.text, textColor: textColor, fontRatio: number.ratio };
+    }
+    var placeholder = style.placeholder || "";
+    return { rects: rects, text: placeholder, textColor: style.text || "#FFFFFF", fontRatio: BADGE_FONT_ONE };
 }
 
 // 상대 휘도(0..1) 기준으로 어두운 배경인지 판단합니다. r,g,b는 0..1.
