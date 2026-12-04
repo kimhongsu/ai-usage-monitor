@@ -3,19 +3,19 @@
     "KPlugin": {
         "Authors": [
             {
-                "Name": "Plasma 6 port contributors"
+                "Name": "AI Usage Monitor contributors"
             },
             {
                 "Name": "Code Zeno Pty Ltd (original Windows app: Claude-Code-Usage-Monitor)"
             }
         ],
         "Category": "System Information",
-        "Description": "Shows Claude Code 5-hour session and 7-day weekly usage limits in the panel. Plasma 6 port of CodeZeno/Claude-Code-Usage-Monitor.",
+        "Description": "Shows the usage limits (5-hour session, 7-day weekly) of AI coding tools in the panel. UI ported from CodeZeno/Claude-Code-Usage-Monitor.",
         "EnabledByDefault": true,
         "Icon": "utilities-system-monitor",
-        "Id": "ai.usagemonitor.claudecode",
+        "Id": "io.github.kimhongsu.aiusagemonitor",
         "License": "MIT",
-        "Name": "Claude Code Usage Monitor",
+        "Name": "AI Usage Monitor",
         "Version": "0.1.0",
         "Website": "https://github.com/CodeZeno/Claude-Code-Usage-Monitor"
     },
