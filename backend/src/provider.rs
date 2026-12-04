@@ -73,6 +73,14 @@ pub struct UsageData {
     pub models: Vec<ModelUsage>,
     #[serde(default)]
     pub source: Option<String>,
+    /// Label for the `weekly` bar when it holds another window (e.g. `30d`).
+    /// `None` means the usual seven-day window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekly_label: Option<String>,
+    /// Adaptor-private data kept with the snapshot between polls (never
+    /// printed). Read it back through [`FetchContext::previous`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_state: Option<serde_json::Value>,
 }
 
 // ---------------------------------------------------------------- errors ---
@@ -181,12 +189,13 @@ impl ProviderError {
 
 // --------------------------------------------------------- fetch context ---
 
-/// What a provider gets for one fetch: the shared HTTP agent and the
-/// provider's Retry-After cooldown.
+/// What a provider gets for one fetch: the shared HTTP agent, the
+/// provider's Retry-After cooldown and its last good snapshot.
 pub struct FetchContext<'a> {
     agent: &'a ureq::Agent,
     manual_probe: bool,
     cooldown: Cell<Option<Cooldown>>,
+    previous: Option<&'a UsageData>,
 }
 
 impl<'a> FetchContext<'a> {
@@ -195,11 +204,22 @@ impl<'a> FetchContext<'a> {
             agent,
             manual_probe,
             cooldown: Cell::new(cooldown),
+            previous: None,
         }
+    }
+
+    /// The last good snapshot of this provider, if any.
+    pub fn with_previous(mut self, previous: Option<&'a UsageData>) -> Self {
+        self.previous = previous;
+        self
     }
 
     pub fn agent(&self) -> &ureq::Agent {
         self.agent
+    }
+
+    pub fn previous(&self) -> Option<&'a UsageData> {
+        self.previous
     }
 
     /// Feeds the status and `Retry-After` of a response from the provider's

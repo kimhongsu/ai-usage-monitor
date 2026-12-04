@@ -42,6 +42,10 @@ pub struct SectionOut {
     pub available: bool,
     pub percentage: f64,
     pub resets_at: Option<i64>,
+    /// Only on `weekly`, and only when it is not the seven-day window
+    /// (e.g. `"30d"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Serialize)]
@@ -97,7 +101,10 @@ pub fn render_provider(outcome: Outcome<'_>) -> ProviderOut {
             .map(|data| section(&data.session))
             .unwrap_or_default(),
         weekly: snapshot
-            .map(|data| section(&data.weekly))
+            .map(|data| SectionOut {
+                label: data.weekly_label.clone(),
+                ..section(&data.weekly)
+            })
             .unwrap_or_default(),
         credits: credits
             .map(|credits| CreditsOut {
@@ -142,6 +149,7 @@ fn section(section: &UsageSection) -> SectionOut {
         available: section.available,
         percentage: percent(section.percentage),
         resets_at: section.resets_at,
+        label: None,
     }
 }
 
@@ -203,6 +211,7 @@ mod tests {
                 active: true,
             }],
             source: Some("/stale/source".into()),
+            ..UsageData::default()
         }
     }
 

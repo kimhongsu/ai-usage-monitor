@@ -134,7 +134,8 @@ fn poll_provider(env: &Env, provider: &dyn Provider, force: bool) -> ProviderOut
         persist(env, id, &lock, &state);
     }
 
-    let ctx = FetchContext::new(&env.agent, state.cooldown, manual_probe);
+    let ctx = FetchContext::new(&env.agent, state.cooldown, manual_probe)
+        .with_previous(state.snapshot.as_ref());
     let result = provider.fetch(&ctx);
     state.cooldown = ctx.cooldown();
     state.last_attempt_ms = Some(now_ms());

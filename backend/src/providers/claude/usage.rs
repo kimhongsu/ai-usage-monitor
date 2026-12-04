@@ -67,6 +67,7 @@ impl ClaudeUsage {
             weekly: self.weekly,
             credits: self.credits,
             source,
+            ..UsageData::default()
         }
     }
 }
