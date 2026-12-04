@@ -40,8 +40,12 @@ impl PollError {
 
     pub fn message(self) -> String {
         match self {
-            Self::NoCredentials => "No usable Claude Code login found; run `claude` and sign in first".into(),
-            Self::TokenExpired => "Login expired and could not be renewed; run `claude` and sign in again".into(),
+            Self::NoCredentials => {
+                "No usable Claude Code login found; run `claude` and sign in first".into()
+            }
+            Self::TokenExpired => {
+                "Login expired and could not be renewed; run `claude` and sign in again".into()
+            }
             Self::NetworkError => "Service unreachable; retrying at the next refresh".into(),
             Self::UnexpectedResponse | Self::RequestFailed => {
                 "Unexpected usage response; retrying at the next refresh".into()

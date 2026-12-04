@@ -24,7 +24,10 @@ pub fn refresh_token(config_dir: &Path) -> bool {
         diag::log("Claude CLI not found on PATH or in the usual install locations");
         return false;
     };
-    diag::log(format!("refreshing the Claude token via {}", claude.display()));
+    diag::log(format!(
+        "refreshing the Claude token via {}",
+        claude.display()
+    ));
     refresh(
         command(&claude, config_dir, &["--version"]),
         command(&claude, config_dir, REFRESH_ARGS),
@@ -197,7 +200,11 @@ mod tests {
             ("2.0.62", 0, Some("-p .")),
             ("2.0.63-beta.1", 0, Some("-p .")),
             ("2.0.63", 0, Some("-p . --no-session-persistence")),
-            ("2.1.282 (Claude Code)", 0, Some("-p . --no-session-persistence")),
+            (
+                "2.1.282 (Claude Code)",
+                0,
+                Some("-p . --no-session-persistence"),
+            ),
             ("unknown", 0, None),
             ("2.1.282", 1, None),
         ] {

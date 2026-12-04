@@ -10,6 +10,7 @@ mod diag;
 mod error;
 #[cfg(test)]
 mod testutil;
+mod usage;
 
 use std::process::ExitCode;
 
