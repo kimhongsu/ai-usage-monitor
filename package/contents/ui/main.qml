@@ -1,9 +1,11 @@
 /*
     SPDX-License-Identifier: MIT
-    Plasma 6 port of Claude-Code-Usage-Monitor (Copyright (c) 2026 Code Zeno Pty Ltd).
+    AI Usage Monitor. UI ported from Claude-Code-Usage-Monitor
+    (Copyright (c) 2026 Code Zeno Pty Ltd).
 
-    Root item: runs the backend, keeps the last JSON (schema 1) in `usage`,
-    and owns the timers, tooltip and context menu actions.
+    Root item: runs the backend for the enabled providers, keeps the last
+    schema 2 JSON in `snapshot`, and owns the timers, tooltip and context menu.
+    Provider specific data (names, colours, URLs) comes from format.js PROVIDERS.
 */
 
 import QtQuick
@@ -17,9 +19,33 @@ PlasmoidItem {
     id: root
 
     // ---- Public interface (docs/DESIGN.md) ----
-    property var usage: null
+    property var snapshot: null
+    // Enabled providers present in the snapshot, in the configured order.
+    readonly property var providers: {
+        var snap = root.snapshot
+        if (!snap || !Array.isArray(snap.providers))
+            return []
+        var out = []
+        for (var i = 0; i < root.enabledIds.length; i++) {
+            var p = root.provider(root.enabledIds[i])
+            if (p)
+                out.push(p)
+        }
+        return out
+    }
     property bool loading: true
     property real nowSec: Date.now() / 1000
+
+    function provider(id) {
+        var snap = root.snapshot
+        if (!snap || !Array.isArray(snap.providers))
+            return null
+        for (var i = 0; i < snap.providers.length; i++) {
+            if (snap.providers[i] && snap.providers[i].id === id)
+                return snap.providers[i]
+        }
+        return null
+    }
 
     function refresh(force) {
         if (root.busy) {
@@ -31,25 +57,45 @@ PlasmoidItem {
         }
         root.busy = true
         root.loading = true
-        root.currentCommand = root.backendCommand + (force ? " poll --force" : " poll")
-        backend.connectSource(root.currentCommand)
+        var cmd = root.backendCommand + " poll"
+        for (var i = 0; i < root.enabledIds.length; i++)
+            cmd += " --provider " + root.shQuote(root.enabledIds[i])
+        if (force)
+            cmd += " --force"
+        root.currentCommand = cmd
+        backend.connectSource(cmd)
+    }
+
+    // ---- Configuration ----
+    // Provider ids from the settings: trimmed, without duplicates, never empty.
+    readonly property var enabledIds: {
+        var raw = Plasmoid.configuration.enabledProviders
+        var out = []
+        if (raw) {
+            for (var i = 0; i < raw.length; i++) {
+                var id = String(raw[i]).trim()
+                if (id !== "" && out.indexOf(id) < 0)
+                    out.push(id)
+            }
+        }
+        return out.length > 0 ? out : Format.defaultProviderIds()
     }
 
     // ---- Internal state ----
     property bool busy: false
     property bool forcePending: false
+    property bool refreshPending: false
     property string currentCommand: ""
     property real lastTickMs: Date.now()
 
     readonly property int pollMinutes: Math.max(1, Math.min(60, Plasmoid.configuration.pollIntervalMinutes || 15))
     readonly property bool showRemaining: Plasmoid.configuration.usageDirection === "remaining"
-    readonly property string usagePageUrl: "https://claude.ai/settings/usage"
 
     // The executable engine runs the command through /bin/sh, so $HOME expands.
     readonly property string backendCommand: {
         var p = String(Plasmoid.configuration.backendPath || "").trim()
         if (p === "")
-            return "\"$HOME/.local/bin/claude-usage-backend\""
+            return "\"$HOME/.local/bin/ai-usage-backend\""
         return shQuotePath(p)
     }
 
@@ -68,6 +114,14 @@ PlasmoidItem {
 
     // ---- Shared helpers (popup and tooltip) ----
 
+    function providerName(id) {
+        return Format.providerName(id, root.provider(id))
+    }
+
+    function usagePageUrl(id) {
+        return Format.providerInfo(id).usageUrl || ""
+    }
+
     // Percentage in the configured direction (the backend always sends "used").
     // Delegates to format.js so the popup and tooltip match the panel.
     function shownPercent(p) {
@@ -81,36 +135,44 @@ PlasmoidItem {
         return Format.resetCountdown(resetsAt, root.nowSec)
     }
 
-    function errorTitle(error) {
+    function errorTitle(error, name) {
         var kind = error && error.kind ? error.kind : "unexpected"
         switch (kind) {
         case "no_credentials":
-            return i18n("Claude Code credentials not found")
+            return i18n("%1 credentials not found", name)
         case "token_expired":
         case "auth":
-            return i18n("Claude Code Auth Error")
+            return i18n("%1 authentication error", name)
         case "rate_limited":
             return i18n("Usage API rate limited")
         case "network":
             return i18n("Network error")
         case "http":
             return error.status ? i18n("Usage API error (HTTP %1)", error.status) : i18n("Usage API error")
+        case "unknown_provider":
+            return i18n("%1 is not supported by the backend", name)
         default:
             return i18n("Unexpected error")
         }
     }
 
-    function errorHint(error) {
+    function errorHint(error, id) {
         var kind = error && error.kind ? error.kind : "unexpected"
         switch (kind) {
         case "no_credentials":
         case "token_expired":
-        case "auth":
-            return i18n("Run 'claude' in a terminal, then use '/login' and follow the prompts. After that, refresh.")
+        case "auth": {
+            var hint = Format.providerInfo(id).loginHint
+            if (hint)
+                return hint + " " + i18n("After that, refresh.")
+            return i18n("Sign in to %1 again, then refresh.", root.providerName(id))
+        }
         case "rate_limited":
             return i18n("Requests are paused until the Retry-After cooldown ends.")
         case "network":
             return i18n("Check the network connection. The widget retries on the next update.")
+        case "unknown_provider":
+            return i18n("Update the backend or turn this provider off in the settings.")
         default:
             return ""
         }
@@ -159,8 +221,8 @@ PlasmoidItem {
             }
         }
 
-        if (parsed && typeof parsed === "object" && parsed.schema === 1) {
-            root.usage = parsed
+        if (parsed && typeof parsed === "object" && parsed.schema === 2 && Array.isArray(parsed.providers)) {
+            root.snapshot = parsed
         } else {
             var message
             if (exitCode === 127)
@@ -169,21 +231,30 @@ PlasmoidItem {
                 message = i18n("Unsupported backend output (schema %1).", parsed.schema)
             else
                 message = String(stderr).trim() || i18n("The backend returned no usable output (exit code %1).", exitCode)
-            root.usage = root.failure("unexpected", message)
+            root.snapshot = root.failure("unexpected", message)
         }
         root.finishPoll()
     }
 
-    // Error object in the schema 1 shape. Keeps the last known data as stale.
+    // Schema 2 snapshot with an error object for every enabled provider.
+    // Each keeps its last known data as stale.
     function failure(kind, message) {
-        var prev = root.usage
+        var now = Math.floor(Date.now() / 1000)
+        var list = []
+        for (var i = 0; i < root.enabledIds.length; i++)
+            list.push(root.providerFailure(root.enabledIds[i], kind, message))
+        return { schema: 2, now: now, providers: list }
+    }
+
+    function providerFailure(id, kind, message) {
+        var prev = root.provider(id)
         var keep = root.hasData(prev)
         return {
-            schema: 1,
+            id: id,
+            name: root.providerName(id),
             ok: false,
             stale: keep,
             fetched_at: keep ? prev.fetched_at : null,
-            now: Math.floor(Date.now() / 1000),
             cooldown_until: prev ? prev.cooldown_until || null : null,
             error: { kind: kind, message: message, status: null },
             session: keep && prev.session ? prev.session : { available: false },
@@ -201,11 +272,15 @@ PlasmoidItem {
         root.nowSec = Date.now() / 1000
         if (root.forcePending) {
             root.forcePending = false
+            root.refreshPending = false
             Qt.callLater(root.refresh, true)
+        } else if (root.refreshPending) {
+            root.refreshPending = false
+            Qt.callLater(root.refresh, false)
         }
     }
 
-    // A hung backend (for example while `claude -p .` refreshes the token)
+    // A hung backend (for example while a provider CLI refreshes its token)
     // must not block polling forever.
     Timer {
         id: watchdog
@@ -214,7 +289,7 @@ PlasmoidItem {
         onTriggered: {
             if (root.currentCommand !== "")
                 backend.disconnectSource(root.currentCommand)
-            root.usage = root.failure("unexpected", i18n("The backend did not answer within 3 minutes."))
+            root.snapshot = root.failure("unexpected", i18n("The backend did not answer within 3 minutes."))
             root.finishPoll()
         }
     }
@@ -258,6 +333,14 @@ PlasmoidItem {
         function onBackendPathChanged() {
             root.refresh(false)
         }
+        // A poll that is already running asks for the old provider list,
+        // so a change during a poll queues one more.
+        function onEnabledProvidersChanged() {
+            if (root.busy)
+                root.refreshPending = true
+            else
+                root.refresh(false)
+        }
     }
 
     onExpandedChanged: {
@@ -274,40 +357,46 @@ PlasmoidItem {
 
     Plasmoid.icon: "utilities-system-monitor"
 
-    // ---- Tooltip (original widget_tooltip.rs / tray_summary.rs) ----
-    toolTipMainText: i18n("Claude Code Usage Monitor")
+    // ---- Tooltip (original widget_tooltip.rs / tray_summary.rs), one block per provider ----
+    toolTipMainText: i18n("AI Usage Monitor")
     toolTipTextFormat: Text.PlainText
     toolTipSubText: {
-        var u = root.usage
-        if (!u)
+        if (!root.snapshot)
             return root.loading ? i18n("Loading…") : ""
         var lines = []
-        if (!u.ok && u.error) {
-            var line = i18n("Claude Code: %1", root.errorTitle(u.error))
-            if (u.error.message)
-                line += " (" + u.error.message + ")"
-            lines.push(line)
-        }
-        if (root.hasData(u)) {
-            var label = i18n("Claude Code")
-            var s5 = i18nc("5-hour session window", "5h")
-            var s7 = i18nc("7-day weekly window", "7d")
-            if (u.session && u.session.available)
-                lines.push(label + " " + s5 + ": " + root.windowText(u.session) + " | " + s7 + ": " + root.windowText(u.weekly))
-            else
-                lines.push(label + " " + s7 + ": " + root.windowText(u.weekly))
-            var models = Array.isArray(u.models) ? u.models : []
-            for (var i = 0; i < models.length; i++) {
-                if (models[i].available)
-                    lines.push((models[i].label || models[i].id) + ": " + root.windowText(models[i]))
+        var s5 = i18nc("5-hour session window", "5h")
+        var s7 = i18nc("7-day weekly window", "7d")
+        for (var n = 0; n < root.enabledIds.length; n++) {
+            var id = root.enabledIds[n]
+            var u = root.provider(id)
+            if (!u)
+                continue
+            var name = root.providerName(id)
+            if (!u.ok && u.error) {
+                var title = root.errorTitle(u.error, name)
+                var line = title.indexOf(name) === 0 ? title : name + ": " + title
+                if (u.error.message)
+                    line += " (" + u.error.message + ")"
+                lines.push(line)
             }
-            if (u.credits && u.credits.available)
-                lines.push(i18n("Credits: $%1", Number(u.credits.balance || 0).toFixed(2)))
-            if (u.stale)
-                lines.push(i18n("Showing cached data"))
+            if (root.hasData(u)) {
+                if (u.session && u.session.available)
+                    lines.push(name + " " + s5 + ": " + root.windowText(u.session) + " | " + s7 + ": " + root.windowText(u.weekly))
+                else
+                    lines.push(name + " " + s7 + ": " + root.windowText(u.weekly))
+                var models = Array.isArray(u.models) ? u.models : []
+                for (var i = 0; i < models.length; i++) {
+                    if (models[i].available)
+                        lines.push((models[i].label || models[i].id) + ": " + root.windowText(models[i]))
+                }
+                if (u.credits && u.credits.available)
+                    lines.push(i18n("Credits: $%1", Number(u.credits.balance || 0).toFixed(2)))
+                if (u.stale)
+                    lines.push(i18n("%1: showing cached data", name))
+            }
+            if (u.cooldown_until && u.cooldown_until > root.nowSec)
+                lines.push(i18n("%1: next request in %2", name, root.countdownText(u.cooldown_until)))
         }
-        if (u.cooldown_until && u.cooldown_until > root.nowSec)
-            lines.push(i18n("Next request in %1", root.countdownText(u.cooldown_until)))
         return lines.join("\n")
     }
 
@@ -316,56 +405,91 @@ PlasmoidItem {
         id: frequencyGroup
     }
 
-    Plasmoid.contextualActions: [
-        PlasmaCore.Action {
-            text: i18n("Refresh now")
-            icon.name: "view-refresh"
-            onTriggered: root.refresh(true)
-        },
-        PlasmaCore.Action {
-            text: i18n("Open Claude usage page")
-            icon.name: "internet-services"
-            onTriggered: Qt.openUrlExternally(root.usagePageUrl)
-        },
-        PlasmaCore.Action {
-            isSeparator: true
-        },
-        PlasmaCore.Action {
-            text: i18n("Update every minute")
-            checkable: true
-            checked: root.pollMinutes === 1
-            actionGroup: frequencyGroup
-            onTriggered: Plasmoid.configuration.pollIntervalMinutes = 1
-        },
-        PlasmaCore.Action {
-            text: i18n("Update every 5 minutes")
-            checkable: true
-            checked: root.pollMinutes === 5
-            actionGroup: frequencyGroup
-            onTriggered: Plasmoid.configuration.pollIntervalMinutes = 5
-        },
-        PlasmaCore.Action {
-            text: i18n("Update every 15 minutes")
-            checkable: true
-            checked: root.pollMinutes === 15
-            actionGroup: frequencyGroup
-            onTriggered: Plasmoid.configuration.pollIntervalMinutes = 15
-        },
-        PlasmaCore.Action {
-            text: i18n("Update every hour")
-            checkable: true
-            checked: root.pollMinutes === 60
-            actionGroup: frequencyGroup
-            onTriggered: Plasmoid.configuration.pollIntervalMinutes = 60
-        },
-        PlasmaCore.Action {
-            isSeparator: true
-        },
-        PlasmaCore.Action {
-            text: i18n("Show remaining usage")
-            checkable: true
-            checked: root.showRemaining
-            onTriggered: Plasmoid.configuration.usageDirection = root.showRemaining ? "used" : "remaining"
+    // "Open <provider> usage page", one per enabled provider that has a page.
+    readonly property var usagePageIds: root.enabledIds.filter(function (id) {
+        return root.usagePageUrl(id) !== ""
+    })
+    property var usagePageActions: []
+
+    function collectUsagePageActions() {
+        var list = []
+        for (var i = 0; i < usagePageInstantiator.count; i++) {
+            var action = usagePageInstantiator.objectAt(i)
+            if (action)
+                list.push(action)
         }
-    ]
+        root.usagePageActions = list
+    }
+
+    Instantiator {
+        id: usagePageInstantiator
+        model: root.usagePageIds
+        delegate: PlasmaCore.Action {
+            required property var modelData
+            text: i18n("Open %1 usage page", root.providerName(modelData))
+            icon.name: "internet-services"
+            onTriggered: Qt.openUrlExternally(root.usagePageUrl(modelData))
+        }
+        onObjectAdded: Qt.callLater(root.collectUsagePageActions)
+        onObjectRemoved: Qt.callLater(root.collectUsagePageActions)
+    }
+
+    PlasmaCore.Action {
+        id: refreshAction
+        text: i18n("Refresh now")
+        icon.name: "view-refresh"
+        onTriggered: root.refresh(true)
+    }
+    PlasmaCore.Action {
+        id: separator1
+        isSeparator: true
+    }
+    PlasmaCore.Action {
+        id: every1Action
+        text: i18n("Update every minute")
+        checkable: true
+        checked: root.pollMinutes === 1
+        actionGroup: frequencyGroup
+        onTriggered: Plasmoid.configuration.pollIntervalMinutes = 1
+    }
+    PlasmaCore.Action {
+        id: every5Action
+        text: i18n("Update every 5 minutes")
+        checkable: true
+        checked: root.pollMinutes === 5
+        actionGroup: frequencyGroup
+        onTriggered: Plasmoid.configuration.pollIntervalMinutes = 5
+    }
+    PlasmaCore.Action {
+        id: every15Action
+        text: i18n("Update every 15 minutes")
+        checkable: true
+        checked: root.pollMinutes === 15
+        actionGroup: frequencyGroup
+        onTriggered: Plasmoid.configuration.pollIntervalMinutes = 15
+    }
+    PlasmaCore.Action {
+        id: every60Action
+        text: i18n("Update every hour")
+        checkable: true
+        checked: root.pollMinutes === 60
+        actionGroup: frequencyGroup
+        onTriggered: Plasmoid.configuration.pollIntervalMinutes = 60
+    }
+    PlasmaCore.Action {
+        id: separator2
+        isSeparator: true
+    }
+    PlasmaCore.Action {
+        id: remainingAction
+        text: i18n("Show remaining usage")
+        checkable: true
+        checked: root.showRemaining
+        onTriggered: Plasmoid.configuration.usageDirection = root.showRemaining ? "used" : "remaining"
+    }
+
+    Plasmoid.contextualActions: [refreshAction].concat(root.usagePageActions, [
+        separator1, every1Action, every5Action, every15Action, every60Action,
+        separator2, remainingAction
+    ])
 }
