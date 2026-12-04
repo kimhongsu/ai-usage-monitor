@@ -1,9 +1,10 @@
 MIT License
 
 Copyright (C) 2026 Code Zeno Pty Ltd
-Copyright (C) 2026 Claude Code Usage Monitor for KDE Plasma 6 contributors
+Copyright (C) 2026 AI Usage Monitor contributors
 
-This project is a KDE Plasma 6 port of Claude-Code-Usage-Monitor
+AI Usage Monitor is a KDE Plasma 6 widget whose user interface and Claude Code
+usage logic are ported from Claude-Code-Usage-Monitor
 (https://github.com/CodeZeno/Claude-Code-Usage-Monitor), which is
 distributed under the MIT License with the copyright notice above.
 
