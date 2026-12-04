@@ -4,7 +4,12 @@
 //! always prints exactly one JSON line on stdout and exits 0. Diagnostics go
 //! to stderr only with `--verbose`. Tokens are never printed or logged.
 
+mod cli;
+mod credentials;
 mod diag;
+mod error;
+#[cfg(test)]
+mod testutil;
 
 use std::process::ExitCode;
 
