@@ -8,6 +8,9 @@ mod cli;
 mod credentials;
 mod diag;
 mod error;
+mod fetch;
+mod output;
+mod poll;
 mod retry_after;
 mod state;
 #[cfg(test)]
@@ -51,8 +54,8 @@ fn main() -> ExitCode {
         }
     };
     diag::set_enabled(args.verbose);
-    let _ = args.force;
-    println!("{{\"schema\":1}}");
+    let output = poll::poll(&poll::Env::from_system(), args.force);
+    println!("{}", output::to_json_line(&output));
     ExitCode::SUCCESS
 }
 
