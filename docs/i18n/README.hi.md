@@ -1,0 +1,132 @@
+<!-- LANGUAGE_SWITCHER -->
+[English](../../README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | **हिन्दी**
+<!-- /LANGUAGE_SWITCHER -->
+
+# KDE Plasma 6 के लिए AI Usage Monitor
+
+KDE Plasma 6 का एक panel widget, जो AI coding tools की usage limits दिखाता है: आपने 5 घंटे की session window और 7 दिन की weekly window का कितना हिस्सा इस्तेमाल किया है, और हर एक के reset होने में कितना समय बाकी है।
+
+यह प्रोजेक्ट Code Zeno के [Claude Code Usage Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor) का KDE Plasma पोर्ट है, जो Windows taskbar का एक widget है। मूल widget का रूप (उसकी default classic theme) और usage polling के नियम KDE Plasma 6 वातावरण के अनुसार ढाले गए हैं।
+
+| Dark panel | Light panel |
+|---|---|
+| ![Widget on a dark panel](../images/panel-dark.png) | ![Widget on a light panel](../images/panel-light.png) |
+
+- अभी समर्थित: **Claude Code**
+- योजना में: Codex और अन्य (settings page में Codex पहले से "coming soon" के रूप में दिखता है)
+
+## Features
+
+- **Panel:** हर enabled provider के लिए 10-segment bars की दो पंक्तियाँ (`5h`, `7d`), जिनमें usage प्रतिशत और reset तक का समय (`40% · 2h`) दिखता है, साथ ही मूल tray icon जैसा एक number badge। usage के 50%, 70%, 85% और 95% तक पहुँचने पर badge का रंग नारंगी से amber और फिर लाल हो जाता है।
+- **कई providers:** मूल ऐप की तरह हर provider का अपना block होता है, जो अगल-बगल रखे जाते हैं, और bars घटकर `ceil(10 / providers की संख्या)` segments के रह जाते हैं।
+- **Tooltip:** हर provider की एक सारांश पंक्ति, जैसे `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`।
+- **Popup (left click):** हर provider का विवरण: session, weekly और per-model limits, extra credits, reset के समय, आखिरी update का समय, errors और cooldown सूचनाएँ, और provider का usage page खोलने वाला बटन।
+- **Context menu (right click):** अभी refresh करें, किसी provider का usage page खोलें, हर 1/5/15/60 मिनट पर update करें, और इस्तेमाल हुए usage की जगह बचा हुआ usage दिखाएँ।
+- Horizontal और vertical दोनों panels पर काम करता है, Plasma की light और dark themes का पालन करता है, और कोई telemetry नहीं है।
+
+## यह कैसे काम करता है
+
+| हिस्सा | स्थान | भूमिका |
+|---|---|---|
+| backend | `backend/` (Rust) → `~/.local/bin/ai-usage-backend` | हर provider का local sign-in पढ़ता है, उसकी usage API को call करता है और JSON की एक पंक्ति print करता है |
+| applet | `package/` (QML) → `io.github.kimhongsu.aiusagemonitor` | एक timer पर backend चलाता है और panel widget बनाता है |
+
+Provider-विशिष्ट code केवल provider adaptors में रहता है (`backend/src/providers/<id>/` और `package/contents/code/format.js` में `PROVIDERS` table)। डिज़ाइन और naming के नियम [`docs/DESIGN.md`](../DESIGN.md) में हैं।
+
+## आवश्यकताएँ
+
+- KDE Plasma 6.0 या उससे नया (Wayland या X11), `kpackagetool6` के साथ
+- एक Rust toolchain (`cargo`); [rustup](https://rustup.rs) की सलाह दी जाती है। `install.sh` सबसे पहले `~/.cargo/bin/cargo` खोजता है।
+- Claude Code के लिए: Claude Code में sign in होना चाहिए (`~/.claude/.credentials.json`, या `CLAUDE_CONFIG_DIR` में तय की गई directory)। token की अवधि समाप्त होने पर backend `claude -p .` चलाता है ताकि Claude Code अपना token खुद refresh करे, जैसा मूल ऐप करता है, इसलिए `claude` आपके `PATH` में होना चाहिए।
+
+## इंस्टॉलेशन
+
+```bash
+git clone https://github.com/kimhongsu/ai-usage-monitor.git
+cd ai-usage-monitor
+scripts/install.sh
+```
+
+`install.sh` ये काम करता है:
+
+1. `cargo build --release` से backend बनाता है।
+2. उसे `~/.local/bin/ai-usage-backend` के रूप में install करता है।
+3. `kpackagetool6 --type Plasma/Applet` से applet install करता है, या यदि वह पहले से installed है तो उसे upgrade करता है।
+
+backend को दोबारा build किए बिना केवल applet को update करने के लिए `scripts/install.sh --no-build` का उपयोग करें। यदि upgrade के बाद panel नया QML नहीं उठाता, तो Plasma को restart करें:
+
+```bash
+systemctl --user restart plasma-plasmashell
+```
+
+## Panel में widget जोड़ना
+
+1. Panel पर right-click करें और **Add or Manage Widgets…** (widgets जोड़ें या प्रबंधित करें) चुनें।
+2. `AI Usage Monitor` खोजें और उसे panel पर drag करें।
+
+## Settings
+
+widget पर right-click करें और **Configure AI Usage Monitor…** चुनें।
+
+| Setting | Default | विवरण |
+|---|---|---|
+| Providers | Claude Code | दिखाए जाने वाले providers, उसी क्रम में जिसमें उन्हें चालू किया गया |
+| Update frequency | 15 minutes | 1 से 60 मिनट, 1-मिनट के चरणों में (मूल ऐप जैसा) |
+| Usage direction | Used | `Used` जो इस्तेमाल हो चुका है वह दिखाता है; `Remaining` जो बचा है वह दिखाता है |
+| Show usage badge | On | number badge दिखाता है |
+| Show divider | On | widget के बाईं ओर divider दिखाता है |
+| Backend path | Empty | खाली होने का मतलब `$HOME/.local/bin/ai-usage-backend`। `~/` से शुरू होने वाले paths भी काम करते हैं |
+
+## छोटे update intervals और Retry-After
+
+आप हर मिनट तक update कर सकते हैं। backend मूल ऐप के नियमों का पालन करता है ताकि usage API पर बार-बार अनावश्यक requests न जाएँ:
+
+- जब usage API `429` लौटाती है, तो backend `Retry-After` समय तक (अधिकतम 15 मिनट, header न होने पर 60 सेकंड) उस provider को requests भेजना रोक देता है। `5xx` उत्तर केवल तभी requests रोकता है जब उसके साथ `Retry-After` header हो। सफल उत्तर मिलने पर यह pause समाप्त हो जाता है।
+- pause के दौरान backend कोई request नहीं भेजता और आखिरी अच्छा data stale (पुराना) चिह्नित करके लौटाता है। popup अगली request से पहले बचा हुआ समय दिखाता है।
+- **Refresh now** pause के दौरान मिनट में अधिकतम एक बार कोशिश करता है। असफल कोशिश pause की समाप्ति का समय नहीं बदलती।
+- state हर provider के लिए `${XDG_STATE_HOME:-~/.local/state}/ai-usage-monitor/providers/` में सहेजी जाती है, इसलिए pause Plasma के restart के बाद भी बना रहता है।
+
+usage API प्रति account requests को सीमित करती है। यदि अन्य tools या widgets उसी account को poll करते हैं, तो वे यह सीमा साझा करते हैं, और `429` उत्तर आने की संभावना बढ़ जाती है।
+
+## Troubleshooting
+
+यदि widget में error दिखे, तो backend को terminal में चलाएँ। Diagnostic logs stderr पर जाते हैं, और tokens कभी print नहीं किए जाते।
+
+```bash
+~/.local/bin/ai-usage-backend poll --verbose
+```
+
+| लक्षण | क्या जाँचें |
+|---|---|
+| `Backend not found` | `scripts/install.sh` चलाएँ, या settings में backend path जाँचें |
+| `Claude Code credentials not found` या कोई authentication error | terminal में `claude` चलाएँ और `/login` से sign in करें |
+| `Usage API rate limited` | Retry-After pause सक्रिय है। समाप्त होने पर widget अपने आप फिर कोशिश करता है |
+| `Network error` | अपना connection जाँचें। आखिरी data stale चिह्नित होकर दिखता रहता है |
+| बदलाव दिखाई नहीं देते | `systemctl --user restart plasma-plasmashell` |
+
+Plasma का अपना log: `journalctl --user -f -t plasmashell`।
+
+## Uninstall करना
+
+```bash
+scripts/install.sh --uninstall
+```
+
+यह applet और `~/.local/bin/ai-usage-backend` को हटा देता है। `~/.local/state/ai-usage-monitor/` में cached state रखी रहती है; यदि अब उसकी ज़रूरत नहीं है तो उसे खुद हटा दें।
+
+## Development
+
+```bash
+cd backend
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+नया provider जोड़ने के लिए `backend/src/providers/<id>/` में एक adaptor जोड़ें, उसे `backend/src/providers/mod.rs` में register करें, और `package/contents/code/format.js` की `PROVIDERS` table में एक entry जोड़ें। देखें [`docs/DESIGN.md`](../DESIGN.md)।
+
+## Credits और license
+
+- मूल प्रोजेक्ट: [CodeZeno/Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor), Copyright (C) 2026 Code Zeno Pty Ltd, MIT License।
+- यह पोर्ट भी MIT License के अंतर्गत जारी किया गया है। मूल copyright सूचना सहित पूरे पाठ के लिए [`LICENSE`](../../LICENSE) देखें।
+- यह एक अनौपचारिक पोर्ट है। इसका Code Zeno या Anthropic से कोई संबंध नहीं है, और न ही उनका समर्थन प्राप्त है।
