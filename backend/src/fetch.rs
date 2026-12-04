@@ -116,11 +116,14 @@ impl Client {
             }
         };
         let status = response.status().as_u16();
-        diag::log(format!("GET usage endpoint -> {status}"));
         let retry_after = response
             .headers()
             .get(ureq::http::header::RETRY_AFTER)
             .and_then(|value| value.to_str().ok());
+        diag::log(format!(
+            "GET usage endpoint -> {status} (Retry-After: {})",
+            retry_after.unwrap_or("none")
+        ));
         retry_after::record_response(
             cooldown,
             status,

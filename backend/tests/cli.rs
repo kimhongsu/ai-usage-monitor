@@ -1,0 +1,55 @@
+//! End-to-end checks of the binary's stdout/exit-code contract, without network.
+
+use std::process::Command;
+
+fn temp_root(name: &str) -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!(
+        "claude-usage-backend-it-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    root
+}
+
+#[test]
+fn poll_without_credentials_prints_one_json_line_and_exits_zero() {
+    let root = temp_root("nocreds");
+    for args in [&["poll"][..], &["poll", "--force"], &["poll", "--verbose"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_claude-usage-backend"))
+            .args(args)
+            .env("HOME", &root)
+            .env("CLAUDE_CONFIG_DIR", root.join("claude"))
+            .env("XDG_STATE_HOME", root.join("state"))
+            .env("PATH", "/nonexistent")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(stdout.lines().count(), 1, "{stdout}");
+        let json: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+        assert_eq!(json["schema"], 1);
+        assert_eq!(json["ok"], false);
+        assert_eq!(json["error"]["kind"], "no_credentials");
+        assert_eq!(json["session"]["available"], false);
+        assert_eq!(json["weekly"]["available"], false);
+        assert_eq!(
+            json["source"],
+            root.join("claude/.credentials.json").display().to_string()
+        );
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(stderr.is_empty(), !args.contains(&"--verbose"), "{stderr}");
+    }
+    assert!(root.join("state/claude-usage-monitor/state.json").is_file());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn unknown_commands_print_usage_and_fail() {
+    let output = Command::new(env!("CARGO_BIN_EXE_claude-usage-backend"))
+        .arg("bogus")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+}
