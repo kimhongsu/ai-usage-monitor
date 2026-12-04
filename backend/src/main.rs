@@ -9,8 +9,11 @@ mod credentials;
 mod diag;
 mod error;
 mod fetch;
+mod http;
 mod output;
 mod poll;
+mod provider;
+mod providers;
 mod retry_after;
 mod state;
 #[cfg(test)]
