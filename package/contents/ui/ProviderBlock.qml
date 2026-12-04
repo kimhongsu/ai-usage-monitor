@@ -9,7 +9,7 @@
  *   막대 폭은 칸 수 × 11 - 1 (칸 수 = ceil(10 / provider 수)), 텍스트는 막대 +4px.
  *
  * 5h/7d 라벨 열은 CompactRepresentation이 한 번만 그립니다. 예외로 provider가
- * 여럿이고 이 블록의 두 줄이 모두 7d일 때만 블록 안에 자체 라벨을 둡니다
+ * 여럿이고 이 블록의 두 줄이 모두 7d이거나 weekly 창이 7d가 아닐 때(예: 30d)는 블록 안에 자체 라벨을 둡니다
  * (원본 테마의 <provider>-window-label / <model>-window-label 동작).
  *
  * provider 전용 값(색, 패널 모델)은 format.js PROVIDERS 표에서 providerId로 찾습니다.
@@ -69,7 +69,10 @@ Item {
     // ---- 기하 ----
     // provider가 하나이고 7d만 있으면 한 줄을 가운데(y=16)에 둡니다.
     readonly property bool singleRow: single && weeklyOnly && !modelRow
-    readonly property bool innerLabels: !single && modelRow
+    // weekly 막대가 7d가 아닌 창(예: Codex 무료 요금제 30d)이면 공통 라벨 열과 맞지 않으므로
+    // provider가 여럿일 때 블록 안에 자체 라벨을 둡니다.
+    readonly property string ownWeeklyLabel: Format.weeklyLabel(usage, weeklyLabel)
+    readonly property bool innerLabels: !single && (modelRow || ownWeeklyLabel !== weeklyLabel)
     readonly property real barX: innerLabels ? labelOffset : 0
 
     TextMetrics {
@@ -103,7 +106,7 @@ Item {
         valueWidth: block.valueWidth
         fontPixelSize: block.font.pixelSize
 
-        label: block.weeklyLabel
+        label: block.weeklyOnly ? block.ownWeeklyLabel : block.sessionLabel
         barValue: block.weeklyOnly ? block.weeklyValue : block.sessionValue
         // 원본: 5h 막대와 값은 session.available일 때만, weekly 막대는 항상
         barVisible: block.weeklyOnly || block.sessionAvailable
@@ -137,7 +140,7 @@ Item {
         valueWidth: block.modelRow ? block.modelWidth : block.valueWidth
         fontPixelSize: block.font.pixelSize
 
-        label: block.weeklyLabel
+        label: block.ownWeeklyLabel
         barValue: block.modelRow ? block.modelValue : block.weeklyValue
         barVisible: true
         valueVisible: true

@@ -196,7 +196,8 @@ PlasmaExtras.Representation {
 
         LimitSection {
             visible: !!prov.u && !!prov.u.weekly && prov.u.weekly.available
-            title: i18n("Weekly (7 days)")
+            title: prov.u && prov.u.weekly && prov.u.weekly.label
+                ? i18n("Limit (%1)", prov.u.weekly.label) : i18n("Weekly (7 days)")
             limit: prov.u ? prov.u.weekly : null
         }
 

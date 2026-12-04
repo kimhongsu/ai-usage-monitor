@@ -380,10 +380,11 @@ PlasmoidItem {
                 lines.push(line)
             }
             if (root.hasData(u)) {
+                var w = Format.weeklyLabel(u, s7)
                 if (u.session && u.session.available)
-                    lines.push(name + " " + s5 + ": " + root.windowText(u.session) + " | " + s7 + ": " + root.windowText(u.weekly))
+                    lines.push(name + " " + s5 + ": " + root.windowText(u.session) + " | " + w + ": " + root.windowText(u.weekly))
                 else
-                    lines.push(name + " " + s7 + ": " + root.windowText(u.weekly))
+                    lines.push(name + " " + w + ": " + root.windowText(u.weekly))
                 var models = Array.isArray(u.models) ? u.models : []
                 for (var i = 0; i < models.length; i++) {
                     if (models[i].available)

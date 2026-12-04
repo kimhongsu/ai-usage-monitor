@@ -88,9 +88,9 @@ var PROVIDERS = {
     },
     codex: {
         name: "Codex",
-        supported: false,           // backend adaptor 준비 전
+        supported: true,
         enabledByDefault: false,
-        usageUrl: "",               // 원본에 사용량 웹 페이지 링크가 없음
+        usageUrl: "https://chatgpt.com/codex/settings/usage",
         loginHint: "Run 'codex login' in a terminal and follow the prompts.",
         panelModel: "",
         colors: {
@@ -203,6 +203,13 @@ function panelLayout(usage, providerId) {
 }
 
 // 원본 classic-usage-widget: 켜진 provider 수에 따른 막대 칸 수 `ceil(10 / max(1, providers.count))`.
+// weekly 막대의 창 라벨. backend가 다른 창(예: Codex 개인 지출 한도 "30d")을
+// weekly에 넣으면 weekly.label을 주고, 없으면 기본 라벨(7d)을 씁니다.
+function weeklyLabel(usage, fallback) {
+    var label = usage && usage.weekly && usage.weekly.label;
+    return label ? String(label) : fallback;
+}
+
 function segmentsForCount(count) {
     return Math.ceil(10 / Math.max(1, Math.floor(num(count, 1))));
 }

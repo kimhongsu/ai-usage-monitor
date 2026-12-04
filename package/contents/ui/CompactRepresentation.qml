@@ -53,6 +53,9 @@ Item {
 
     readonly property string sessionLabel: i18nc("5-hour usage window, keep very short", "5h")
     readonly property string weeklyLabel: i18nc("7-day usage window, keep very short", "7d")
+    // provider가 하나면 그 provider의 weekly 라벨(예: 30d)을 라벨 열에 씁니다.
+    readonly property string firstWeeklyLabel: Format.weeklyLabel(entries && entries.length ? entries[0].usage : null,
+                                                                  weeklyLabel)
 
     // ---- 기하 (수평 패널) ----
     readonly property real s: Math.max(0.1, (vertical ? 46 : height) / 46)
@@ -145,7 +148,7 @@ Item {
             y: 5 * compact.s
             width: compact.labelWidth
             height: compact.rowHeight
-            text: compact.single && compact.firstLayout.weeklyOnly ? compact.weeklyLabel : compact.sessionLabel
+            text: compact.single && compact.firstLayout.weeklyOnly ? compact.firstWeeklyLabel : compact.sessionLabel
             color: compact.colors.label
             font: labelMetrics.font
             horizontalAlignment: Text.AlignLeft
@@ -157,7 +160,7 @@ Item {
             y: (compact.single && compact.firstLayout.weeklyOnly && !compact.firstLayout.modelRow ? 16 : 28) * compact.s
             width: compact.labelWidth
             height: compact.rowHeight
-            text: compact.weeklyLabel
+            text: compact.single ? compact.firstWeeklyLabel : compact.weeklyLabel
             color: compact.colors.label
             font: labelMetrics.font
             horizontalAlignment: Text.AlignLeft
@@ -265,7 +268,7 @@ Item {
                 },
                 {
                     show: true,
-                    label: compact.weeklyLabel,
+                    label: Format.weeklyLabel(vBlock.usage, compact.weeklyLabel),
                     line: vBlock.creditsAvailable ? Format.creditsText(vBlock.usage)
                         : Format.usageLine(vBlock.usage, "weekly", compact.usageDirection, compact.nowSec, compact.loading),
                     value: Format.windowDisplay(vBlock.usage, "weekly", compact.usageDirection),
