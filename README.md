@@ -12,14 +12,14 @@ This project is a KDE Plasma port of [Claude Code Usage Monitor](https://github.
 |---|---|
 | ![Widget on a dark panel](docs/images/panel-dark.png) | ![Widget on a light panel](docs/images/panel-light.png) |
 
-- Supported now: **Claude Code**
-- Planned: Codex and more (the settings page already lists Codex as "coming soon")
+- Supported: **Claude Code** and **Codex**. Turn each on or off in the settings; with both on they sit side by side.
 
 ## Features
 
 - **Panel:** for each enabled provider, two rows (`5h`, `7d`) of 10-segment bars with the usage percentage and the time until reset (`40% · 2h`), plus a number badge like the original tray icon. The badge colour moves from orange through amber to red as usage reaches 50%, 70%, 85% and 95%.
 - **Several providers:** as in the original, each provider gets its own block, placed side by side, and the bars shrink to `ceil(10 / number of providers)` segments.
 - **Tooltip:** one summary line per provider, for example `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`.
+- Codex sends the window lengths itself; a window that is not 7 days (for example the 30-day window of the free plan) is labelled with its own length, such as `30d`.
 - **Popup (left click):** per-provider details: session, weekly and per-model limits, extra credits, reset times, last update time, errors and cooldown notices, and a button that opens the provider's usage page.
 - **Context menu (right click):** refresh now, open a provider's usage page, update every 1/5/15/60 minutes, and show remaining usage instead of used usage.
 - Works on horizontal and vertical panels, follows light and dark Plasma themes, and has no telemetry.
@@ -38,6 +38,7 @@ Provider-specific code lives only in provider adaptors (`backend/src/providers/<
 - KDE Plasma 6.0 or later (Wayland or X11) with `kpackagetool6`
 - A Rust toolchain (`cargo`); [rustup](https://rustup.rs) is recommended. `install.sh` looks for `~/.cargo/bin/cargo` first.
 - For Claude Code: be signed in to Claude Code (`~/.claude/.credentials.json`, or the directory set in `CLAUDE_CONFIG_DIR`). When the token has expired, the backend runs `claude -p .` so that Claude Code refreshes its own token, as the original app does, so `claude` must be on your `PATH`.
+- For Codex: be signed in to the Codex CLI with a ChatGPT account (`~/.codex/auth.json`, or the directory set in `CODEX_HOME`). An API-key login has no usage limits to show. The backend only reads this file; when the login has expired, run `codex` once so that it renews the login itself.
 
 ## Installation
 
@@ -70,7 +71,7 @@ Right-click the widget and choose **Configure AI Usage Monitor…**
 
 | Setting | Default | Description |
 |---|---|---|
-| Providers | Claude Code | Providers to show, in the order they were turned on |
+| Providers | Claude Code | Providers to show (Claude Code, Codex), in the order they were turned on. At least one must stay on: the last checked box cannot be cleared |
 | Update frequency | 15 minutes | 1 to 60 minutes, in 1-minute steps (same as the original) |
 | Usage direction | Used | `Used` shows what has been used; `Remaining` shows what is left |
 | Show usage badge | On | Shows the number badge |
@@ -100,6 +101,7 @@ If the widget shows an error, run the backend in a terminal. Diagnostic logs go 
 |---|---|
 | `Backend not found` | Run `scripts/install.sh`, or check the backend path in the settings |
 | `Claude Code credentials not found` or an authentication error | Run `claude` in a terminal and sign in with `/login` |
+| `No Codex ChatGPT login found` or `Codex login expired` | Run `codex` in a terminal (or `codex login` to sign in again) |
 | `Usage API rate limited` | A Retry-After pause is active. The widget tries again by itself when it ends |
 | `Network error` | Check your connection. The last data stays visible, marked as stale |
 | Changes do not show up | `systemctl --user restart plasma-plasmashell` |

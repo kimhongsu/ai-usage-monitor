@@ -12,14 +12,14 @@ AI 코딩 도구의 사용량 한도를 보여 주는 KDE Plasma 6 panel widget�
 |---|---|
 | ![어두운 패널 위의 위젯](../images/panel-dark.png) | ![밝은 패널 위의 위젯](../images/panel-light.png) |
 
-- 현재 지원: **Claude Code**
-- 지원 예정: Codex 등 (설정 페이지에는 이미 Codex가 "coming soon"으로 표시되어 있습니다)
+- 지원: **Claude Code**, **Codex**. 설정에서 각각 켜고 끌 수 있고, 둘 다 켜면 나란히 표시됩니다.
 
 ## 기능
 
 - **패널:** 활성화된 각 provider마다 10칸짜리 막대 두 줄(`5h`, `7d`)에 사용률과 초기화까지 남은 시간(`40% · 2h`)을 표시하고, 원본의 트레이 아이콘처럼 숫자 배지도 함께 보여 줍니다. 배지 색상은 사용률이 50%, 70%, 85%, 95%에 도달할 때마다 주황색에서 호박색을 거쳐 빨간색으로 바뀝니다.
 - **여러 provider:** 원본과 마찬가지로 provider마다 별도의 블록이 나란히 배치되며, 막대는 `ceil(10 / provider 수)`칸으로 줄어듭니다.
 - **툴팁:** provider마다 요약 한 줄을 보여 줍니다. 예: `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`
+- Codex는 창 길이를 직접 알려 줍니다. 7일이 아닌 창(예: 무료 요금제의 30일 창)은 `30d`처럼 실제 길이로 표시됩니다.
 - **팝업(좌클릭):** provider별 상세 정보로, 세션·주간·모델별 한도, 추가 크레딧, 초기화 시각, 마지막 갱신 시각, 오류 및 cooldown 안내, 그리고 해당 provider의 사용량 페이지를 여는 버튼이 있습니다.
 - **컨텍스트 메뉴(우클릭):** 지금 새로고침, provider의 사용량 페이지 열기, 1/5/15/60분마다 갱신, 사용한 양 대신 남은 양 표시를 선택할 수 있습니다.
 - 가로 및 세로 패널에서 동작하고, Plasma의 밝은/어두운 테마를 따르며, telemetry는 없습니다.
@@ -38,6 +38,7 @@ provider별 코드는 provider adaptor(`backend/src/providers/<id>/`와 `package
 - `kpackagetool6`이 있는 KDE Plasma 6.0 이상 (Wayland 또는 X11)
 - Rust toolchain(`cargo`). [rustup](https://rustup.rs)을 권장합니다. `install.sh`는 `~/.cargo/bin/cargo`를 먼저 찾습니다.
 - Claude Code의 경우: Claude Code에 로그인되어 있어야 합니다(`~/.claude/.credentials.json` 또는 `CLAUDE_CONFIG_DIR`에 지정한 디렉터리). 토큰이 만료되면 원본 앱처럼 backend가 `claude -p .`를 실행해 Claude Code가 스스로 토큰을 갱신하도록 하므로, `claude`가 `PATH`에 있어야 합니다.
+- Codex의 경우: Codex CLI에 ChatGPT 계정으로 로그인되어 있어야 합니다(`~/.codex/auth.json` 또는 `CODEX_HOME`에 지정한 디렉터리). API key 로그인에는 표시할 사용량 한도가 없습니다. backend는 이 파일을 읽기만 하므로, 로그인이 만료되면 `codex`를 한 번 실행해 Codex가 스스로 갱신하도록 하십시오.
 
 ## 설치
 
@@ -70,7 +71,7 @@ systemctl --user restart plasma-plasmashell
 
 | 설정 | 기본값 | 설명 |
 |---|---|---|
-| Providers | Claude Code | 표시할 provider이며, 켠 순서대로 표시됩니다 |
+| Providers | Claude Code | 표시할 provider(Claude Code, Codex)이며, 켠 순서대로 표시됩니다. 최소 하나는 켜져 있어야 하므로 마지막 남은 체크박스는 해제할 수 없습니다 |
 | Update frequency | 15 minutes | 1분에서 60분까지 1분 단위로 설정합니다 (원본과 동일) |
 | Usage direction | Used | `Used`는 사용한 양을, `Remaining`은 남은 양을 표시합니다 |
 | Show usage badge | On | 숫자 배지를 표시합니다 |
@@ -100,6 +101,7 @@ systemctl --user restart plasma-plasmashell
 |---|---|
 | `Backend not found` | `scripts/install.sh`를 실행하거나 설정의 backend 경로를 확인하십시오 |
 | `Claude Code credentials not found` 또는 인증 오류 | 터미널에서 `claude`를 실행하고 `/login`으로 로그인하십시오 |
+| `No Codex ChatGPT login found` 또는 `Codex login expired` | 터미널에서 `codex`를 실행하십시오(다시 로그인하려면 `codex login`) |
 | `Usage API rate limited` | Retry-After 중단이 활성화된 상태입니다. 중단이 끝나면 위젯이 스스로 다시 시도합니다 |
 | `Network error` | 네트워크 연결을 확인하십시오. 마지막 데이터는 오래된 데이터로 표시된 채 유지됩니다 |
 | 변경 사항이 반영되지 않음 | `systemctl --user restart plasma-plasmashell` |

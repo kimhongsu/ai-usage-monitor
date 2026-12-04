@@ -12,14 +12,14 @@ Este proyecto es un port a KDE Plasma de [Claude Code Usage Monitor](https://git
 |---|---|
 | ![Widget en un panel oscuro](../images/panel-dark.png) | ![Widget en un panel claro](../images/panel-light.png) |
 
-- Compatible ahora: **Claude Code**
-- Previsto: Codex y más (la página de ajustes ya muestra Codex como "próximamente")
+- Compatible: **Claude Code** y **Codex**. Cada uno se activa o desactiva en los ajustes; con los dos activos se muestran uno al lado del otro.
 
 ## Características
 
 - **Panel:** para cada proveedor activado, dos filas (`5h`, `7d`) de barras de 10 segmentos con el porcentaje de uso y el tiempo hasta el restablecimiento (`40% · 2h`), además de una insignia numérica como la del icono de bandeja original. El color de la insignia pasa de naranja a ámbar y a rojo cuando el uso alcanza el 50%, 70%, 85% y 95%.
 - **Varios proveedores:** como en el original, cada proveedor tiene su propio bloque, colocados uno junto a otro, y las barras se reducen a `ceil(10 / número de proveedores)` segmentos.
 - **Tooltip (información emergente):** una línea de resumen por proveedor, por ejemplo `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`.
+- Codex indica la duración de cada ventana; una ventana que no es de 7 días (por ejemplo, la de 30 días del plan gratuito) se etiqueta con su duración, como `30d`.
 - **Popup (clic izquierdo):** detalles por proveedor: límites de sesión, semanales y por modelo, créditos extra, horas de restablecimiento, hora de la última actualización, errores y avisos de espera, y un botón que abre la página de uso del proveedor.
 - **Menú contextual (clic derecho):** actualizar ahora, abrir la página de uso de un proveedor, actualizar cada 1/5/15/60 minutos y mostrar el uso restante en lugar del uso consumido.
 - Funciona en paneles horizontales y verticales, sigue los temas claro y oscuro de Plasma y no tiene telemetría.
@@ -38,6 +38,7 @@ El código específico de cada proveedor vive solo en los adaptadores de proveed
 - KDE Plasma 6.0 o posterior (Wayland o X11) con `kpackagetool6`
 - Una toolchain de Rust (`cargo`); se recomienda [rustup](https://rustup.rs). `install.sh` busca primero `~/.cargo/bin/cargo`.
 - Para Claude Code: haber iniciado sesión en Claude Code (`~/.claude/.credentials.json`, o el directorio indicado en `CLAUDE_CONFIG_DIR`). Cuando el token ha caducado, el backend ejecuta `claude -p .` para que Claude Code renueve su propio token, igual que hace la aplicación original, por lo que `claude` debe estar en tu `PATH`.
+- Para Codex: haber iniciado sesión en la CLI de Codex con una cuenta de ChatGPT (`~/.codex/auth.json`, o el directorio indicado en `CODEX_HOME`). Un inicio de sesión con clave de API no tiene límites de uso que mostrar. El backend solo lee este archivo; cuando la sesión caduca, ejecuta `codex` una vez para que la renueve por sí mismo.
 
 ## Instalación
 
@@ -70,7 +71,7 @@ Haz clic derecho en el widget y elige **Configure AI Usage Monitor…**
 
 | Ajuste | Valor por defecto | Descripción |
 |---|---|---|
-| Providers | Claude Code | Proveedores que se muestran, en el orden en que se activaron |
+| Providers | Claude Code | Proveedores que se muestran (Claude Code, Codex), en el orden en que se activaron. Al menos uno debe quedar activo: la última casilla marcada no se puede desmarcar |
 | Update frequency | 15 minutos | De 1 a 60 minutos, en pasos de 1 minuto (igual que el original) |
 | Usage direction | Used | `Used` muestra lo consumido; `Remaining` muestra lo que queda |
 | Show usage badge | On | Muestra la insignia numérica |
@@ -100,6 +101,7 @@ Si el widget muestra un error, ejecuta el backend en una terminal. Los registros
 |---|---|
 | `Backend not found` | Ejecuta `scripts/install.sh`, o revisa la ruta del backend en los ajustes |
 | `Claude Code credentials not found` o un error de autenticación | Ejecuta `claude` en una terminal e inicia sesión con `/login` |
+| `No Codex ChatGPT login found` o `Codex login expired` | Ejecuta `codex` en una terminal (o `codex login` para volver a iniciar sesión) |
 | `Usage API rate limited` | Hay una pausa de Retry-After activa. El widget lo intenta de nuevo por sí solo cuando termina |
 | `Network error` | Comprueba tu conexión. Los últimos datos siguen visibles, marcados como obsoletos |
 | Los cambios no aparecen | `systemctl --user restart plasma-plasmashell` |

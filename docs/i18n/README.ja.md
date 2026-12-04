@@ -12,14 +12,14 @@ AI コーディングツールの利用制限を表示する KDE Plasma 6 用パ
 |---|---|
 | ![ダークパネル上のウィジェット](../images/panel-dark.png) | ![ライトパネル上のウィジェット](../images/panel-light.png) |
 
-- 現在対応しているもの: **Claude Code**
-- 予定: Codex などへの対応（設定ページには Codex がすでに "coming soon" として表示されています）
+- 対応: **Claude Code** と **Codex**。設定でそれぞれオン/オフでき、両方オンにすると横に並んで表示されます。
 
 ## 機能
 
 - **パネル:** 有効にした各プロバイダーについて、10 セグメントのバーを 2 行（`5h`、`7d`）表示し、使用率とリセットまでの時間（`40% · 2h`）を添えます。元のトレイアイコンと同様の数字バッジも表示されます。バッジの色は、使用率が 50%、70%、85%、95% に達するにつれて、オレンジ、アンバー、赤へと変化します。
 - **複数プロバイダー:** 元のアプリと同じく、プロバイダーごとに独立したブロックが横に並び、バーは `ceil(10 / プロバイダー数)` セグメントに縮小されます。
 - **ツールチップ:** プロバイダーごとに 1 行のサマリーを表示します。例: `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`
+- Codex はウィンドウの長さを自ら返します。7 日ではないウィンドウ（例: 無料プランの 30 日ウィンドウ）は `30d` のように実際の長さで表示されます。
 - **ポップアップ（左クリック）:** プロバイダーごとの詳細を表示します。セッション、週間、モデル別の制限、追加クレジット、リセット時刻、最終更新時刻、エラーとクールダウンの通知、およびプロバイダーの利用状況ページを開くボタンがあります。
 - **コンテキストメニュー（右クリック）:** 今すぐ更新、プロバイダーの利用状況ページを開く、1/5/15/60 分ごとの更新、使用量の代わりに残り使用量を表示する、といった操作ができます。
 - 水平・垂直どちらのパネルでも動作し、Plasma のライト／ダークテーマに追従します。テレメトリーはありません。
@@ -38,6 +38,7 @@ AI コーディングツールの利用制限を表示する KDE Plasma 6 用パ
 - KDE Plasma 6.0 以降（Wayland または X11）と `kpackagetool6`
 - Rust ツールチェーン（`cargo`）。[rustup](https://rustup.rs) を推奨します。`install.sh` はまず `~/.cargo/bin/cargo` を探します。
 - Claude Code を使う場合: Claude Code にサインインしている必要があります（`~/.claude/.credentials.json`、または `CLAUDE_CONFIG_DIR` で指定したディレクトリ）。トークンの有効期限が切れている場合、元のアプリと同様に、backend が `claude -p .` を実行して Claude Code 自身にトークンを更新させます。そのため、`claude` が `PATH` 上にある必要があります。
+- Codex を使う場合: Codex CLI に ChatGPT アカウントでサインインしている必要があります（`~/.codex/auth.json`、または `CODEX_HOME` で指定したディレクトリ）。API キーでのログインには表示できる使用量の上限がありません。backend はこのファイルを読むだけなので、ログインの有効期限が切れたら `codex` を一度実行し、Codex 自身に更新させてください。
 
 ## インストール
 
@@ -70,7 +71,7 @@ systemctl --user restart plasma-plasmashell
 
 | 設定 | デフォルト | 説明 |
 |---|---|---|
-| Providers | Claude Code | 表示するプロバイダー。オンにした順に並びます |
+| Providers | Claude Code | 表示するプロバイダー（Claude Code、Codex）。オンにした順に並びます。少なくとも 1 つはオンのままにする必要があり、最後に残ったチェックボックスは外せません |
 | Update frequency | 15 minutes | 1 分から 60 分まで、1 分刻み（元のアプリと同じ） |
 | Usage direction | Used | `Used` は使用済みの量を、`Remaining` は残りの量を表示します |
 | Show usage badge | On | 数字バッジを表示します |
@@ -100,6 +101,7 @@ systemctl --user restart plasma-plasmashell
 |---|---|
 | `Backend not found` | `scripts/install.sh` を実行するか、設定の backend パスを確認してください |
 | `Claude Code credentials not found` または認証エラー | ターミナルで `claude` を実行し、`/login` でサインインしてください |
+| `No Codex ChatGPT login found` または `Codex login expired` | ターミナルで `codex` を実行してください（再サインインは `codex login`） |
 | `Usage API rate limited` | Retry-After による一時停止中です。終了すると、ウィジェットが自動的に再試行します |
 | `Network error` | 接続を確認してください。最後に取得したデータは、古いものとしてマークされたまま表示されます |
 | 変更が反映されない | `systemctl --user restart plasma-plasmashell` |

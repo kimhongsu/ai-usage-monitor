@@ -3,8 +3,7 @@
 AI 코딩 도구의 사용량 한도를 KDE Plasma 6 패널에 보여 주는 위젯입니다.
 UI와 Claude Code 조회 로직은 https://github.com/CodeZeno/Claude-Code-Usage-Monitor (Windows, Rust, MIT)를 이식했습니다.
 
-- 지금 지원: Claude Code
-- 추가 예정: Codex 등
+- 지원: Claude Code, Codex
 
 ## 이름 규칙
 
@@ -19,7 +18,7 @@ UI와 Claude Code 조회 로직은 https://github.com/CodeZeno/Claude-Code-Usage
 | Rust crate / 바이너리 | `ai-usage-backend` |
 | 바이너리 설치 위치 | `~/.local/bin/ai-usage-backend` |
 | 상태 디렉터리 | `${XDG_STATE_HOME:-~/.local/state}/ai-usage-monitor/` |
-| provider id / 표시 이름 | `claude` / `Claude Code` (예정: `codex` / `Codex`) |
+| provider id / 표시 이름 | `claude` / `Claude Code`, `codex` / `Codex` |
 
 ## 구성
 
@@ -32,7 +31,7 @@ backend/                         Rust crate ai-usage-backend
   src/output.rs                  schema 2 JSON (공통)
   src/provider.rs                Provider trait, 공통 UsageData/ProviderError 타입, 등록 목록
   src/providers/claude/          Claude Code adaptor (자격 증명, CLI 토큰 갱신, usage endpoint, 응답 파싱)
-  src/providers/codex/           (예정)
+  src/providers/codex/           Codex adaptor (auth.json 읽기, wham/usage endpoint, 창 배치, credits 기준값)
 package/                         Plasma 6 applet
   contents/ui/main.qml           PlasmoidItem (id: root). backend 실행, 타이머, actions, tooltip
   contents/ui/CompactRepresentation.qml   패널 위젯. provider마다 블록 하나
@@ -55,14 +54,15 @@ pub trait Provider {
 
 - `UsageData`(session, weekly, credits, models, source)와 `ProviderError`(kind, message, status, retry_after)는 공통 타입입니다.
 - HTTP 에이전트와 Retry-After 처리는 공통 코드에 있고, adaptor는 endpoint, 헤더, 파싱만 담당합니다.
+- adaptor가 poll 사이에 기억할 값(예: Codex credits 기준값)은 `UsageData.provider_state`에 넣습니다. 마지막 성공 snapshot과 함께 저장되고 stdout에는 나가지 않으며, 다음 조회에서 `FetchContext::previous()`로 읽습니다.
 - cooldown, 마지막 성공 snapshot, 수동 새로고침 probe 시각은 provider별로 저장합니다: `state/providers/<id>.json`, lock은 `<id>.lock`.
 
 ## Backend CLI
 
 - `ai-usage-backend poll [--provider <id>]... [--force] [--verbose]`
-  - `--provider`를 생략하면 등록된 provider 전체(현재 `claude`)를 조회합니다. 모르는 id는 그 provider 항목에 `error.kind = "unknown_provider"`로 냅니다.
+  - `--provider`를 생략하면 등록된 provider 전체(현재 `claude`, `codex`)를 조회합니다. 모르는 id는 그 provider 항목에 `error.kind = "unknown_provider"`로 냅니다.
   - 항상 stdout에 JSON 한 줄, exit 0. 잘못된 인자만 exit 2. 진단 로그는 `--verbose`일 때 stderr로만 내보내고, 토큰은 절대 출력하지 않습니다.
-- `ai-usage-backend providers` : 등록된 provider 목록 JSON `[{"id":"claude","name":"Claude Code"}]`.
+- `ai-usage-backend providers` : 등록된 provider 목록 JSON `[{"id":"claude","name":"Claude Code"},{"id":"codex","name":"Codex"}]`.
 
 ### stdout JSON (schema 2)
 
@@ -90,6 +90,7 @@ pub trait Provider {
 ```
 
 - provider 객체 안의 필드 의미는 schema 1과 같습니다. 시각은 epoch 초, percentage는 0~100 사용량("used").
+- `weekly.label`: weekly 막대가 7일이 아닌 창일 때만 들어갑니다(예: Codex 무료 요금제 30일 창, 개인 지출 한도 → `"30d"`). 없으면 7d입니다.
 - error.kind: `no_credentials | token_expired | auth | rate_limited | network | http | unexpected | unknown_provider`.
 - `providers` 배열 순서는 요청 순서를 따릅니다.
 
@@ -129,3 +130,11 @@ pub trait Provider {
 - 크기(높이 46 기준): divider x=0 w=2 + x=2 w=1, h=25, y=10. 라벨 x=13 w=18. 막대 x=41, 칸 수 × 11px − 1, 높이 13, 칸 간격 1, corner radius 2. 텍스트는 막대 오른쪽 +4px, 폭 62. 1행 y=5, 2행 y=28.
 - 공통 색상(dark / light): divider `#505050`/`#A0A0A0`, `#282828`/`#E6E6E6`. 라벨 `#888888`/`#404040`. track `#444444`/`#AAAAAA`. credits `#F5A623`/`#C77700`.
 - 배지: provider 기본색에서 시작해 50→70 `#D08540`, 70→85 `#CC8C20`, 85→95 `#C45020`, 95→100 `#B82020`을 opacity로 겹칩니다.
+
+## Codex adaptor
+
+- 로그인: `${CODEX_HOME:-~/.codex}/auth.json`의 `tokens.access_token`, `tokens.account_id` (ChatGPT 로그인만. API key 로그인은 `no_credentials`). 파일은 읽기만 합니다.
+- 요청: `GET https://chatgpt.com/backend-api/wham/usage`, 헤더 `Authorization: Bearer`, `ChatGPT-Account-Id`, `User-Agent: codex-cli`. 응답 상태와 Retry-After는 공통 cooldown에 기록합니다.
+- 토큰 만료: access token(JWT)의 `exp`가 지났으면 요청하지 않고 `token_expired`. 401/403이면 auth.json을 다시 읽어 바뀐 경우에만 한 번 재시도합니다. 원본처럼 `codex exec`를 실행하지는 않습니다(Codex 사용량을 쓰고 agent를 띄우므로). Codex CLI는 실행될 때 스스로 로그인을 갱신합니다.
+- 창 배치(원본 규칙): 슬롯이 아니라 길이로 정합니다. 1일 이상이면 weekly, 아니면 session. 길이가 없으면 primary=session, secondary=weekly. weekly가 7일이 아니면 `weekly.label`에 실제 길이(예: `30d`)를 넣습니다. weekly가 없고 `spend_control.individual_limit`이 있으면 weekly에 넣고 `30d`.
+- credits(원본 규칙): balance(credit 단위 문자열)가 오르면 충전으로 보고 기준값을 다시 잡습니다. 한도에 닿았고(`limit_reached`) 기준값보다 줄었을 때만 gauge를 보이며, 금액은 25 credit = 1달러로 환산합니다.

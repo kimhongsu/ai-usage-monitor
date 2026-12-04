@@ -12,14 +12,14 @@
 |---|---|
 | ![深色面板上的小部件](../images/panel-dark.png) | ![浅色面板上的小部件](../images/panel-light.png) |
 
-- 目前支持：**Claude Code**
-- 计划支持：Codex 及更多（设置页面已将 Codex 列为“即将推出”）
+- 支持：**Claude Code** 和 **Codex**。可在设置中分别开启或关闭，两者都开启时并排显示。
 
 ## 功能
 
 - **面板：** 为每个已启用的提供商显示两行（`5h`、`7d`）10 段进度条，附带用量百分比和距重置的时间（`40% · 2h`），以及与原版托盘图标类似的数字徽章。当用量达到 50%、70%、85% 和 95% 时，徽章颜色依次从橙色经琥珀色变为红色。
 - **多个提供商：** 与原版一样，每个提供商拥有各自的区块，并排显示，进度条的段数缩减为 `ceil(10 / 提供商数量)`。
 - **工具提示：** 每个提供商一行摘要，例如 `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`。
+- Codex 会直接给出窗口长度；不是 7 天的窗口（例如免费方案的 30 天窗口）会按实际长度标注，如 `30d`。
 - **弹出窗口（左键单击）：** 每个提供商的详细信息：会话、每周和按模型划分的限制、额外额度、重置时间、最后更新时间、错误和冷却提示，以及一个打开该提供商用量页面的按钮。
 - **上下文菜单（右键单击）：** 立即刷新、打开提供商的用量页面、每 1/5/15/60 分钟更新一次，以及显示剩余用量而非已用用量。
 - 支持水平和垂直面板，跟随 Plasma 的浅色和深色主题，不含任何遥测。
@@ -38,6 +38,7 @@
 - KDE Plasma 6.0 或更高版本（Wayland 或 X11），并安装 `kpackagetool6`
 - Rust 工具链（`cargo`）；推荐使用 [rustup](https://rustup.rs)。`install.sh` 会优先查找 `~/.cargo/bin/cargo`。
 - 对于 Claude Code：需要已登录 Claude Code（`~/.claude/.credentials.json`，或 `CLAUDE_CONFIG_DIR` 所指定的目录）。当令牌过期时，backend 会运行 `claude -p .`，让 Claude Code 自行刷新令牌（与原版应用相同），因此 `claude` 必须位于你的 `PATH` 中。
+- 对于 Codex：需要用 ChatGPT 账号登录 Codex CLI（`~/.codex/auth.json`，或 `CODEX_HOME` 所指定的目录）。API key 登录没有可显示的用量限制。backend 只读取该文件；登录过期时，请运行一次 `codex`，让它自行刷新登录。
 
 ## 安装
 
@@ -70,7 +71,7 @@ systemctl --user restart plasma-plasmashell
 
 | 设置项 | 默认值 | 说明 |
 |---|---|---|
-| Providers | Claude Code | 要显示的提供商，按启用的先后顺序排列 |
+| Providers | Claude Code | 要显示的提供商（Claude Code、Codex），按启用的先后顺序排列。至少要保留一个：最后一个勾选的复选框无法取消 |
 | Update frequency | 15 minutes | 1 到 60 分钟，以 1 分钟为步长（与原版相同） |
 | Usage direction | Used | `Used` 显示已使用的量；`Remaining` 显示剩余的量 |
 | Show usage badge | On | 显示数字徽章 |
@@ -100,6 +101,7 @@ systemctl --user restart plasma-plasmashell
 |---|---|
 | `Backend not found` | 运行 `scripts/install.sh`，或检查设置中的 backend 路径 |
 | `Claude Code credentials not found` 或认证错误 | 在终端中运行 `claude`，并使用 `/login` 登录 |
+| `No Codex ChatGPT login found` 或 `Codex login expired` | 在终端中运行 `codex`（重新登录请用 `codex login`） |
 | `Usage API rate limited` | Retry-After 暂停正在生效。暂停结束后小部件会自动重试 |
 | `Network error` | 检查网络连接。最后一次的数据仍会显示，并标记为过期 |
 | 更改没有生效 | `systemctl --user restart plasma-plasmashell` |

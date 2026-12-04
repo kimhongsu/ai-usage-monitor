@@ -12,14 +12,14 @@ KDE Plasma 6 का एक panel widget, जो AI coding tools की usage lim
 |---|---|
 | ![Widget on a dark panel](../images/panel-dark.png) | ![Widget on a light panel](../images/panel-light.png) |
 
-- अभी समर्थित: **Claude Code**
-- योजना में: Codex और अन्य (settings page में Codex पहले से "coming soon" के रूप में दिखता है)
+- समर्थित: **Claude Code** और **Codex**। settings में हर एक को चालू या बंद करें; दोनों चालू होने पर वे साथ-साथ दिखते हैं।
 
 ## Features
 
 - **Panel:** हर enabled provider के लिए 10-segment bars की दो पंक्तियाँ (`5h`, `7d`), जिनमें usage प्रतिशत और reset तक का समय (`40% · 2h`) दिखता है, साथ ही मूल tray icon जैसा एक number badge। usage के 50%, 70%, 85% और 95% तक पहुँचने पर badge का रंग नारंगी से amber और फिर लाल हो जाता है।
 - **कई providers:** मूल ऐप की तरह हर provider का अपना block होता है, जो अगल-बगल रखे जाते हैं, और bars घटकर `ceil(10 / providers की संख्या)` segments के रह जाते हैं।
 - **Tooltip:** हर provider की एक सारांश पंक्ति, जैसे `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`।
+- Codex हर window की लंबाई खुद बताता है; जो window 7 दिन की नहीं है (जैसे free plan की 30 दिन की window), उस पर उसकी असली लंबाई लिखी जाती है, जैसे `30d`।
 - **Popup (left click):** हर provider का विवरण: session, weekly और per-model limits, extra credits, reset के समय, आखिरी update का समय, errors और cooldown सूचनाएँ, और provider का usage page खोलने वाला बटन।
 - **Context menu (right click):** अभी refresh करें, किसी provider का usage page खोलें, हर 1/5/15/60 मिनट पर update करें, और इस्तेमाल हुए usage की जगह बचा हुआ usage दिखाएँ।
 - Horizontal और vertical दोनों panels पर काम करता है, Plasma की light और dark themes का पालन करता है, और कोई telemetry नहीं है।
@@ -38,6 +38,7 @@ Provider-विशिष्ट code केवल provider adaptors में र
 - KDE Plasma 6.0 या उससे नया (Wayland या X11), `kpackagetool6` के साथ
 - एक Rust toolchain (`cargo`); [rustup](https://rustup.rs) की सलाह दी जाती है। `install.sh` सबसे पहले `~/.cargo/bin/cargo` खोजता है।
 - Claude Code के लिए: Claude Code में sign in होना चाहिए (`~/.claude/.credentials.json`, या `CLAUDE_CONFIG_DIR` में तय की गई directory)। token की अवधि समाप्त होने पर backend `claude -p .` चलाता है ताकि Claude Code अपना token खुद refresh करे, जैसा मूल ऐप करता है, इसलिए `claude` आपके `PATH` में होना चाहिए।
+- Codex के लिए: Codex CLI में ChatGPT account से sign in होना चाहिए (`~/.codex/auth.json`, या `CODEX_HOME` में तय की गई directory)। API key login की कोई usage limit नहीं होती जिसे दिखाया जा सके। backend इस file को केवल पढ़ता है; login की अवधि समाप्त होने पर एक बार `codex` चलाएँ ताकि वह खुद login नवीनीकृत कर ले।
 
 ## इंस्टॉलेशन
 
@@ -70,7 +71,7 @@ widget पर right-click करें और **Configure AI Usage Monitor…** 
 
 | Setting | Default | विवरण |
 |---|---|---|
-| Providers | Claude Code | दिखाए जाने वाले providers, उसी क्रम में जिसमें उन्हें चालू किया गया |
+| Providers | Claude Code | दिखाए जाने वाले providers (Claude Code, Codex), उसी क्रम में जिसमें उन्हें चालू किया गया। कम से कम एक चालू रहना चाहिए: आख़िरी चुना हुआ checkbox हटाया नहीं जा सकता |
 | Update frequency | 15 minutes | 1 से 60 मिनट, 1-मिनट के चरणों में (मूल ऐप जैसा) |
 | Usage direction | Used | `Used` जो इस्तेमाल हो चुका है वह दिखाता है; `Remaining` जो बचा है वह दिखाता है |
 | Show usage badge | On | number badge दिखाता है |
@@ -100,6 +101,7 @@ usage API प्रति account requests को सीमित करती �
 |---|---|
 | `Backend not found` | `scripts/install.sh` चलाएँ, या settings में backend path जाँचें |
 | `Claude Code credentials not found` या कोई authentication error | terminal में `claude` चलाएँ और `/login` से sign in करें |
+| `No Codex ChatGPT login found` या `Codex login expired` | terminal में `codex` चलाएँ (फिर से sign in के लिए `codex login`) |
 | `Usage API rate limited` | Retry-After pause सक्रिय है। समाप्त होने पर widget अपने आप फिर कोशिश करता है |
 | `Network error` | अपना connection जाँचें। आखिरी data stale चिह्नित होकर दिखता रहता है |
 | बदलाव दिखाई नहीं देते | `systemctl --user restart plasma-plasmashell` |
