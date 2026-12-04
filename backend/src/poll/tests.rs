@@ -303,3 +303,92 @@ fn unusable_state_directory_still_polls() {
     std::fs::write(fixture.state_dir(), "not a directory").unwrap();
     assert_eq!(fixture.json(false)["ok"], true);
 }
+
+#[test]
+fn providers_are_reported_in_request_order_or_registry_order() {
+    let fixture = Fixture::new(vec![
+        ("alpha", vec![ok(10.0), ok(11.0)]),
+        ("beta", vec![ok(20.0), ok(21.0)]),
+    ]);
+    let ids = |json: &Value| -> Vec<String> {
+        json["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|provider| provider["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let all = fixture.poll_ids(&[], false);
+    assert_eq!(ids(&all), ["alpha", "beta"], "registry order by default");
+    assert_eq!(all["providers"][1]["session"]["percentage"], 20.0);
+
+    // Repeated ids are polled once.
+    let requested = fixture.poll_ids(&["beta", "alpha", "beta"], false);
+    assert_eq!(ids(&requested), ["beta", "alpha"]);
+    assert_eq!(requested["providers"][0]["session"]["percentage"], 21.0);
+    assert_eq!(requested["providers"][1]["session"]["percentage"], 11.0);
+    assert_eq!(fixture.server("alpha").seen().len(), 2);
+    assert_eq!(fixture.server("beta").seen().len(), 2);
+}
+
+#[test]
+fn unknown_providers_get_an_error_entry_in_place() {
+    let fixture = Fixture::single(vec![ok(42.0)]);
+    let json = fixture.poll_ids(&["nope", "fake"], false);
+    let unknown = &json["providers"][0];
+    assert_eq!(unknown["id"], "nope");
+    assert_eq!(unknown["name"], "nope");
+    assert_eq!(unknown["ok"], false);
+    assert_eq!(unknown["stale"], false);
+    assert_eq!(unknown["error"]["kind"], "unknown_provider");
+    assert_eq!(unknown["error"]["status"], Value::Null);
+    assert_eq!(unknown["session"]["available"], false);
+    assert_eq!(unknown["source"], Value::Null);
+    assert_eq!(json["providers"][1]["id"], "fake");
+    assert_eq!(json["providers"][1]["ok"], true);
+    assert_eq!(fixture.server("fake").seen().len(), 1);
+    assert!(
+        !fixture.state_dir().join("providers/nope.json").exists(),
+        "unknown ids never touch the state directory"
+    );
+}
+
+#[test]
+fn cooldowns_are_kept_per_provider() {
+    let fixture = Fixture::new(vec![
+        ("limited", vec![too_many("600")]),
+        ("healthy", vec![ok(1.0), ok(2.0)]),
+    ]);
+    let first = fixture.poll_ids(&[], false);
+    assert_eq!(first["providers"][0]["error"]["kind"], "rate_limited");
+    assert!(first["providers"][0]["cooldown_until"].is_i64());
+    assert_eq!(first["providers"][1]["ok"], true);
+    assert_eq!(first["providers"][1]["cooldown_until"], Value::Null);
+
+    // The limited provider stays blocked; the other one keeps polling.
+    let second = fixture.poll_ids(&[], false);
+    assert_eq!(second["providers"][0]["error"]["kind"], "rate_limited");
+    assert_eq!(second["providers"][1]["ok"], true);
+    assert_eq!(second["providers"][1]["session"]["percentage"], 2.0);
+    assert_eq!(fixture.server("limited").seen().len(), 1);
+    assert_eq!(fixture.server("healthy").seen().len(), 2);
+
+    assert!(
+        state::load(&fixture.state_dir(), "limited")
+            .cooldown
+            .is_some()
+    );
+    assert!(
+        state::load(&fixture.state_dir(), "healthy")
+            .cooldown
+            .is_none()
+    );
+}
+
+#[test]
+fn a_held_lock_only_blocks_its_own_provider() {
+    let fixture = Fixture::new(vec![("busy", vec![]), ("free", vec![ok(5.0)])]);
+    let _held = state::lock(&fixture.state_dir(), "busy").unwrap();
+    let json = fixture.poll_ids(&["free"], false);
+    assert_eq!(json["providers"][0]["ok"], true);
+}

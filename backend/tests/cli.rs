@@ -59,3 +59,47 @@ fn unknown_commands_print_usage_and_fail() {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
 }
+
+#[test]
+fn providers_lists_the_registered_providers() {
+    let output = Command::new(env!("CARGO_BIN_EXE_ai-usage-backend"))
+        .arg("providers")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(stdout, "[{\"id\":\"claude\",\"name\":\"Claude Code\"}]\n");
+}
+
+#[test]
+fn requested_providers_keep_their_order_and_unknown_ids_are_reported() {
+    let root = temp_root("unknown");
+    let output = Command::new(env!("CARGO_BIN_EXE_ai-usage-backend"))
+        .args(["poll", "--provider", "bogus", "--provider=claude"])
+        .env("HOME", &root)
+        .env("CLAUDE_CONFIG_DIR", root.join("claude"))
+        .env("XDG_STATE_HOME", root.join("state"))
+        .env("PATH", "/nonexistent")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["schema"], 2);
+    assert_eq!(json["providers"][0]["id"], "bogus");
+    assert_eq!(json["providers"][0]["error"]["kind"], "unknown_provider");
+    assert_eq!(json["providers"][1]["id"], "claude");
+    assert_eq!(json["providers"][1]["error"]["kind"], "no_credentials");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn invalid_provider_arguments_fail() {
+    for args in [&["poll", "--provider"][..], &["providers", "--force"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_ai-usage-backend"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(output.stdout.is_empty());
+    }
+}

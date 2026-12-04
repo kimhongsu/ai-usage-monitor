@@ -332,4 +332,33 @@ mod tests {
         assert_eq!(json["providers"][1]["id"], "a");
         assert_eq!(json["providers"][1]["name"], "A");
     }
+
+    struct Named(&'static str, &'static str);
+
+    impl Provider for Named {
+        fn id(&self) -> &'static str {
+            self.0
+        }
+
+        fn name(&self) -> &'static str {
+            self.1
+        }
+
+        fn fetch(&self, _: &crate::provider::FetchContext) -> Result<UsageData, ProviderError> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn providers_command_lists_ids_and_names() {
+        let providers: Vec<Box<dyn Provider>> = vec![
+            Box::new(Named("one", "One Tool")),
+            Box::new(Named("two", "Two")),
+        ];
+        assert_eq!(
+            providers_json(&providers),
+            r#"[{"id":"one","name":"One Tool"},{"id":"two","name":"Two"}]"#
+        );
+        assert_eq!(providers_json(&[]), "[]");
+    }
 }

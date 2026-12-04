@@ -131,14 +131,8 @@ mod tests {
             poll(&[], true, true)
         );
         assert_eq!(
-            args(&[
-                "poll",
-                "--provider",
-                "codex",
-                "--force",
-                "--provider=claude"
-            ]),
-            poll(&["codex", "claude"], true, false)
+            args(&["poll", "--provider", "beta", "--force", "--provider=alpha"]),
+            poll(&["beta", "alpha"], true, false)
         );
     }
 
