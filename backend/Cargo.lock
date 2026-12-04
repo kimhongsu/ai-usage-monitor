@@ -3,6 +3,17 @@
 version = 4
 
 [[package]]
+name = "ai-usage-backend"
+version = "0.1.0"
+dependencies = [
+ "httpdate",
+ "semver",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -29,17 +40,6 @@ name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
-
-[[package]]
-name = "claude-usage-backend"
-version = "0.1.0"
-dependencies = [
- "httpdate",
- "semver",
- "serde",
- "serde_json",
- "ureq",
-]
 
 [[package]]
 name = "cookie"

@@ -14,6 +14,6 @@ pub fn is_enabled() -> bool {
 
 pub fn log(message: impl AsRef<str>) {
     if is_enabled() {
-        eprintln!("claude-usage-backend: {}", message.as_ref());
+        eprintln!("ai-usage-backend: {}", message.as_ref());
     }
 }

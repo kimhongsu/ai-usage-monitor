@@ -1,4 +1,4 @@
-//! `claude-usage-backend`: polls Claude Code usage for the Plasma widget.
+//! `ai-usage-backend`: the AI Usage Monitor backend for the Plasma widget.
 //!
 //! Contract (docs/DESIGN.md, "Backend CLI"): `poll [--force] [--verbose]`
 //! always prints exactly one JSON line on stdout and exits 0. Diagnostics go
@@ -41,7 +41,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     }
     match command {
         Some(_) => Ok(parsed),
-        None => Err("usage: claude-usage-backend poll [--force] [--verbose]".into()),
+        None => Err("usage: ai-usage-backend poll [--force] [--verbose]".into()),
     }
 }
 

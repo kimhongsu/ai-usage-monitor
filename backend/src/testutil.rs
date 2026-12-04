@@ -13,7 +13,7 @@ impl TempDir {
             .unwrap_or_default()
             .as_nanos();
         let path = std::env::temp_dir().join(format!(
-            "claude-usage-backend-{prefix}-{}-{nanos}-{}",
+            "ai-usage-backend-{prefix}-{}-{nanos}-{}",
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::Relaxed)
         ));

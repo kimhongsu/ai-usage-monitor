@@ -1,13 +1,13 @@
 [package]
-name = "claude-usage-backend"
+name = "ai-usage-backend"
 version = "0.1.0"
 edition = "2024"
-description = "Claude Code usage poller for the KDE Plasma 6 usage widget"
+description = "AI Usage Monitor backend: polls AI coding tool usage limits for the KDE Plasma 6 widget"
 license = "MIT"
 publish = false
 
 [[bin]]
-name = "claude-usage-backend"
+name = "ai-usage-backend"
 path = "src/main.rs"
 
 [dependencies]

@@ -4,7 +4,7 @@ use std::process::Command;
 
 fn temp_root(name: &str) -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!(
-        "claude-usage-backend-it-{name}-{}",
+        "ai-usage-backend-it-{name}-{}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&root);
@@ -16,7 +16,7 @@ fn temp_root(name: &str) -> std::path::PathBuf {
 fn poll_without_credentials_prints_one_json_line_and_exits_zero() {
     let root = temp_root("nocreds");
     for args in [&["poll"][..], &["poll", "--force"], &["poll", "--verbose"]] {
-        let output = Command::new(env!("CARGO_BIN_EXE_claude-usage-backend"))
+        let output = Command::new(env!("CARGO_BIN_EXE_ai-usage-backend"))
             .args(args)
             .env("HOME", &root)
             .env("CLAUDE_CONFIG_DIR", root.join("claude"))
@@ -46,7 +46,7 @@ fn poll_without_credentials_prints_one_json_line_and_exits_zero() {
 
 #[test]
 fn unknown_commands_print_usage_and_fail() {
-    let output = Command::new(env!("CARGO_BIN_EXE_claude-usage-backend"))
+    let output = Command::new(env!("CARGO_BIN_EXE_ai-usage-backend"))
         .arg("bogus")
         .output()
         .unwrap();
