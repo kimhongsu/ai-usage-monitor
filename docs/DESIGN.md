@@ -118,7 +118,7 @@ pub trait Provider {
 | `enabledProviders` | StringList | `claude` |
 | `backendPath` | String | `""` (`$HOME/.local/bin/ai-usage-backend`) |
 
-- 패널 레이아웃은 원본처럼 provider 수에 따라 칸 수를 `ceil(10 / max(1, providerCount))`로 줄이고 블록을 가로로 나란히 둡니다. 배지는 provider마다 하나씩 붙입니다.
+- 패널 레이아웃은 원본처럼 provider 수에 따라 칸 수를 `ceil(10 / max(1, providerCount))`로 줄이고 블록을 가로로 나란히 둡니다. 블록마다 원본 provider 하나일 때의 모양 그대로 divider, 공백, 5h/7d 라벨 열을 앞에 붙이고(단위 사이 공백 8px), 켜진 provider 수만큼 생기고 없어집니다. 배지는 provider마다 하나씩 붙입니다.
 - provider별 색상(막대 fill, 값 텍스트, 배지 색 단계)은 `format.js`의 provider 색상표에서 id로 찾습니다. 원본 기본 테마 값을 쓰고, 모르는 id에는 중립 색을 씁니다.
   - claude: fill `#D97757`, 값 텍스트 `#F09A7A` / `#A94F32`
   - codex: fill `#F5F5F5` / `#1F1F1F`, 값 텍스트 `#F5F5F5` / `#1F1F1F`

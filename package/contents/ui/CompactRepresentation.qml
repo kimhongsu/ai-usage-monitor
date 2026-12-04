@@ -2,9 +2,10 @@
  * 패널 위젯: 원본 classic-usage-widget 재현 (켜진 provider마다 블록 하나).
  *
  * 원본 좌표(높이 46px 기준)를 패널 높이에 비례해 그대로 배치합니다.
+ * 켜진 provider마다 아래 단위를 하나씩 가로로 놓습니다 (단위 사이 공백 8):
  *   divider  x=0 w=2 (+ x=2 w=1), y=10, h=25
- *   라벨     x=13 w=18          (1행 y=5, 2행 y=28, provider 하나에 7d만이면 y=16)
- *   provider-row x=41, 블록 사이 간격 3, 블록마다 막대 칸 수 ceil(10 / provider 수)
+ *   라벨     x=13 w=18          (1행 y=5, 2행 y=28, 7d만이면 y=16)
+ *   블록     x=41, 막대 칸 수 ceil(10 / provider 수)
  *     블록 = 막대(칸 수 × 11 - 1, h=13, 칸 간격 1, radius 2) + 4 + 텍스트 w=62
  *     (블록 내부는 ProviderBlock.qml)
  * 그 오른쪽에 원본 tray 아이콘을 재현한 숫자 배지를 provider마다 하나씩 둡니다 (설정 showBadge).
@@ -37,12 +38,8 @@ Item {
     property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
 
     readonly property int count: Math.max(1, entries ? entries.length : 0)
-    readonly property bool single: count === 1
     readonly property int segments: Format.segmentsForCount(count)
 
-    // provider가 하나일 때 라벨 열 배치는 그 provider 상태를 따릅니다.
-    readonly property var firstLayout: Format.panelLayout(entries && entries.length ? entries[0].usage : null,
-                                                          entries && entries.length ? entries[0].id : "")
     readonly property bool lastHasColumn: !!entries && entries.length > 0
         && Format.panelLayout(entries[entries.length - 1].usage, entries[entries.length - 1].id).modelColumn
 
@@ -53,9 +50,6 @@ Item {
 
     readonly property string sessionLabel: i18nc("5-hour usage window, keep very short", "5h")
     readonly property string weeklyLabel: i18nc("7-day usage window, keep very short", "7d")
-    // provider가 하나면 그 provider의 weekly 라벨(예: 30d)을 라벨 열에 씁니다.
-    readonly property string firstWeeklyLabel: Format.weeklyLabel(entries && entries.length ? entries[0].usage : null,
-                                                                  weeklyLabel)
 
     // ---- 기하 (수평 패널) ----
     readonly property real s: Math.max(0.1, (vertical ? 46 : height) / 46)
@@ -85,7 +79,9 @@ Item {
     readonly property real rowHeight: 13 * s
     readonly property real blockGap: 3 * s
 
-    readonly property real contentWidth: leftPad + barOffset + providerRow.implicitWidth + (lastHasColumn ? 0 : 1 * s)
+    // 단위 사이 공백 (앞 단위의 값 텍스트와 다음 단위의 divider 사이)
+    readonly property real unitGap: 8 * s
+    readonly property real contentWidth: providerRow.implicitWidth + (lastHasColumn ? 0 : 1 * s)
     readonly property real badgeSide: Math.max(12, Math.round(16 * s))
     readonly property real badgeGap: 6 * s
     readonly property real badgeSpacing: Math.round(4 * s)
@@ -122,85 +118,22 @@ Item {
         width: compact.horizontalWidth
         height: 46 * compact.s
 
-        // grip / divider
-        Rectangle {
-            visible: compact.showDivider
-            x: 0
-            y: 10 * compact.s
-            width: 2 * compact.s
-            height: 25 * compact.s
-            color: compact.colors.dividerLeft
-        }
-        Rectangle {
-            visible: compact.showDivider
-            x: 2 * compact.s
-            y: 10 * compact.s
-            width: 1 * compact.s
-            height: 25 * compact.s
-            color: compact.colors.dividerRight
-        }
-
-        // 5h / 7d 라벨 열 (한 번만). provider가 하나일 때는 원본처럼 그 provider 상태에 맞춥니다:
-        //   7d만 있으면 7d 한 줄(y=16), 7d와 패널 모델이 있으면 두 줄 모두 7d.
-        Text {
-            visible: !compact.single || !compact.firstLayout.weeklyOnly || compact.firstLayout.modelRow
-            x: compact.leftPad
-            y: 5 * compact.s
-            width: compact.labelWidth
-            height: compact.rowHeight
-            text: compact.single && compact.firstLayout.weeklyOnly ? compact.firstWeeklyLabel : compact.sessionLabel
-            color: compact.colors.label
-            font: labelMetrics.font
-            horizontalAlignment: Text.AlignLeft
-            verticalAlignment: Text.AlignVCenter
-            textFormat: Text.PlainText
-        }
-        Text {
-            x: compact.leftPad
-            y: (compact.single && compact.firstLayout.weeklyOnly && !compact.firstLayout.modelRow ? 16 : 28) * compact.s
-            width: compact.labelWidth
-            height: compact.rowHeight
-            text: compact.single ? compact.firstWeeklyLabel : compact.weeklyLabel
-            color: compact.colors.label
-            font: labelMetrics.font
-            horizontalAlignment: Text.AlignLeft
-            verticalAlignment: Text.AlignVCenter
-            textFormat: Text.PlainText
-        }
-
-        // provider-row
+        // provider마다 단위 하나: divider + 5h/7d 라벨 열 + 막대 블록.
+        // 체크한 provider 수만큼 단위가 생기고 없어집니다.
         Row {
             id: providerRow
-            x: compact.leftPad + compact.barOffset
+            x: 0
             y: 0
-            spacing: compact.blockGap
+            spacing: compact.unitGap
 
             Repeater {
                 model: compact.entries
 
-                delegate: ProviderBlock {
+                delegate: ProviderUnit {
                     required property var modelData
 
-                    width: implicitWidth
-                    height: 46 * compact.s
                     providerId: modelData.id
                     usage: modelData.usage
-                    loading: compact.loading
-                    nowSec: compact.nowSec
-                    usageDirection: compact.usageDirection
-                    dark: compact.dark
-                    single: compact.single
-                    s: compact.s
-                    font: labelMetrics.font
-                    segments: compact.segments
-                    barWidth: compact.barWidth
-                    valueGap: compact.valueGap
-                    valueWidth: compact.valueWidth
-                    rowHeight: compact.rowHeight
-                    labelWidth: compact.labelWidth
-                    labelOffset: compact.barOffset
-                    sessionLabel: compact.sessionLabel
-                    weeklyLabel: compact.weeklyLabel
                 }
             }
         }
@@ -226,6 +159,94 @@ Item {
                     usageDirection: compact.usageDirection
                 }
             }
+        }
+    }
+
+    // =========================== provider 단위 (수평) ===========================
+    // 원본 provider 하나일 때의 배치를 그대로 씁니다:
+    //   divider x=0 (+2), 라벨 x=leftPad (1행 y=5, 2행 y=28, 7d만 있으면 y=16), 막대 x=leftPad+barOffset
+    component ProviderUnit: Item {
+        id: unit
+
+        property string providerId: ""
+        property var usage: null
+
+        readonly property var layoutState: Format.panelLayout(usage, providerId)
+        readonly property string ownWeeklyLabel: Format.weeklyLabel(usage, compact.weeklyLabel)
+
+        implicitWidth: compact.leftPad + compact.barOffset + block.implicitWidth
+        width: implicitWidth
+        height: 46 * compact.s
+
+        Rectangle {
+            visible: compact.showDivider
+            x: 0
+            y: 10 * compact.s
+            width: 2 * compact.s
+            height: 25 * compact.s
+            color: compact.colors.dividerLeft
+        }
+        Rectangle {
+            visible: compact.showDivider
+            x: 2 * compact.s
+            y: 10 * compact.s
+            width: 1 * compact.s
+            height: 25 * compact.s
+            color: compact.colors.dividerRight
+        }
+
+        // 7d만 있으면 7d 한 줄(y=16), 7d와 패널 모델이 있으면 두 줄 모두 7d.
+        Text {
+            visible: !unit.layoutState.weeklyOnly || unit.layoutState.modelRow
+            x: compact.leftPad
+            y: 5 * compact.s
+            width: compact.labelWidth
+            height: compact.rowHeight
+            text: unit.layoutState.weeklyOnly ? unit.ownWeeklyLabel : compact.sessionLabel
+            color: compact.colors.label
+            font: labelMetrics.font
+            horizontalAlignment: Text.AlignLeft
+            verticalAlignment: Text.AlignVCenter
+            textFormat: Text.PlainText
+        }
+        Text {
+            x: compact.leftPad
+            y: (unit.layoutState.weeklyOnly && !unit.layoutState.modelRow ? 16 : 28) * compact.s
+            width: compact.labelWidth
+            height: compact.rowHeight
+            text: unit.ownWeeklyLabel
+            color: compact.colors.label
+            font: labelMetrics.font
+            horizontalAlignment: Text.AlignLeft
+            verticalAlignment: Text.AlignVCenter
+            textFormat: Text.PlainText
+        }
+
+        ProviderBlock {
+            id: block
+            x: compact.leftPad + compact.barOffset
+            y: 0
+            width: implicitWidth
+            height: 46 * compact.s
+            providerId: unit.providerId
+            usage: unit.usage
+            loading: compact.loading
+            nowSec: compact.nowSec
+            usageDirection: compact.usageDirection
+            dark: compact.dark
+            // 라벨은 단위가 그리므로 블록은 provider 하나일 때처럼 배치합니다.
+            single: true
+            s: compact.s
+            font: labelMetrics.font
+            segments: compact.segments
+            barWidth: compact.barWidth
+            valueGap: compact.valueGap
+            valueWidth: compact.valueWidth
+            rowHeight: compact.rowHeight
+            labelWidth: compact.labelWidth
+            labelOffset: compact.barOffset
+            sessionLabel: compact.sessionLabel
+            weeklyLabel: compact.weeklyLabel
         }
     }
 
