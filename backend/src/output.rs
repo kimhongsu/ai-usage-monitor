@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::provider::{ProviderError, UsageData, UsageSection};
+use crate::provider::{Provider, ProviderError, UsageData, UsageSection};
 
 pub const SCHEMA: u32 = 2;
 
@@ -153,6 +153,23 @@ pub fn to_json_line(output: &Output) -> String {
             output.now
         )
     })
+}
+
+/// `providers` command output: `[{"id":"...","name":"..."}]`.
+pub fn providers_json(providers: &[Box<dyn Provider>]) -> String {
+    #[derive(Serialize)]
+    struct Entry {
+        id: &'static str,
+        name: &'static str,
+    }
+    let entries: Vec<Entry> = providers
+        .iter()
+        .map(|provider| Entry {
+            id: provider.id(),
+            name: provider.name(),
+        })
+        .collect();
+    serde_json::to_string(&entries).unwrap_or_else(|_| "[]".into())
 }
 
 #[cfg(test)]
