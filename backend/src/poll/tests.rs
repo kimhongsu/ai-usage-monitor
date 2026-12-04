@@ -1,103 +1,163 @@
+//! Provider-neutral poll tests with fake providers that talk to a local
+//! mock server. Adaptor-specific flows live next to each adaptor.
+
 use super::*;
-use crate::fetch::tests::{MockServer, USAGE_BODY, response};
-use crate::testutil::TempDir;
-use std::cell::Cell;
-use std::rc::Rc;
+use crate::provider::{UsageData, UsageSection};
+use crate::testutil::{MockServer, TempDir, response};
+use serde_json::Value;
+
+/// Sends one GET to the mock server and reads a serialized [`UsageData`].
+struct HttpFake {
+    id: &'static str,
+    url: String,
+}
+
+impl Provider for HttpFake {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn name(&self) -> &'static str {
+        "Fake Tool"
+    }
+
+    fn source(&self) -> Option<String> {
+        Some(format!("/fake/{}", self.id))
+    }
+
+    fn fetch(&self, ctx: &FetchContext) -> Result<UsageData, ProviderError> {
+        let mut response = ctx
+            .agent()
+            .get(&self.url)
+            .call()
+            .map_err(|_| ProviderError::network())?;
+        let status = response.status().as_u16();
+        ctx.record_response(status, response.headers());
+        if !(200..300).contains(&status) {
+            return Err(ProviderError::http(status, "Sign in again"));
+        }
+        let body =
+            http::read_body(&mut response, 1 << 20).map_err(|_| ProviderError::unexpected())?;
+        serde_json::from_str(&body).map_err(|_| ProviderError::unexpected())
+    }
+}
+
+fn usage(session: f64) -> String {
+    serde_json::to_string(&UsageData {
+        session: UsageSection {
+            available: true,
+            percentage: session,
+            resets_at: Some(1_800_000_000),
+        },
+        ..Default::default()
+    })
+    .unwrap()
+}
+
+fn ok(session: f64) -> String {
+    response("200 OK", &[], &usage(session))
+}
+
+fn too_many(retry_after: &str) -> String {
+    response(
+        "429 Too Many Requests",
+        &[("Retry-After", retry_after)],
+        "{}",
+    )
+}
 
 struct Fixture {
     root: TempDir,
-    server: MockServer,
+    /// One mock server per fake provider id.
+    servers: Vec<(&'static str, MockServer)>,
 }
 
 impl Fixture {
-    fn new(responses: Vec<String>) -> Self {
-        let root = TempDir::new("poll");
-        std::fs::create_dir_all(root.path().join("claude")).unwrap();
+    fn new(servers: Vec<(&'static str, Vec<String>)>) -> Self {
         Self {
-            root,
-            server: MockServer::start(responses),
+            root: TempDir::new("poll"),
+            servers: servers
+                .into_iter()
+                .map(|(id, responses)| (id, MockServer::start(responses)))
+                .collect(),
         }
     }
 
-    fn credentials_path(&self) -> PathBuf {
-        self.root.path().join("claude/.credentials.json")
+    fn single(responses: Vec<String>) -> Self {
+        Self::new(vec![("fake", responses)])
     }
 
     fn state_dir(&self) -> PathBuf {
         self.root.path().join("state")
     }
 
-    fn write_credentials(&self, token: &str, expires_at: i64) {
-        std::fs::write(
-            self.credentials_path(),
-            format!(
-                r#"{{"claudeAiOauth":{{"accessToken":"{token}","expiresAt":{expires_at}}},
-                    "mcpOAuth":{{"x":{{"accessToken":"fixture-mcp"}}}}}}"#
-            ),
-        )
-        .unwrap();
-    }
-
-    fn env_with_refresh(&self, refresh: impl Fn(&Path) -> bool + 'static) -> Env {
-        Env {
-            state_dir: Some(self.state_dir()),
-            credentials_path: Some(self.credentials_path()),
-            client: self.server.client(),
-            refresh_token: Box::new(refresh),
-        }
+    fn server(&self, id: &str) -> &MockServer {
+        &self
+            .servers
+            .iter()
+            .find(|(server_id, _)| *server_id == id)
+            .unwrap()
+            .1
     }
 
     fn env(&self) -> Env {
-        self.env_with_refresh(|_| panic!("no refresh expected"))
+        Env {
+            state_dir: Some(self.state_dir()),
+            agent: http::agent(false),
+            providers: self
+                .servers
+                .iter()
+                .map(|(id, server)| {
+                    Box::new(HttpFake {
+                        id,
+                        url: server.url("/usage"),
+                    }) as Box<dyn Provider>
+                })
+                .collect(),
+        }
     }
 
-    fn json(&self, force: bool) -> serde_json::Value {
-        let line = output::to_json_line(&poll(&self.env(), force));
+    fn poll_ids(&self, ids: &[&str], force: bool) -> Value {
+        let ids: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
+        let line = output::to_json_line(&poll(&self.env(), &ids, force));
+        assert!(!line.contains('\n'));
         serde_json::from_str(&line).unwrap()
     }
 
-    fn edit_state(&self, edit: impl FnOnce(&mut State)) {
-        let mut state = state::load(&self.state_dir());
+    /// The single provider's entry.
+    fn json(&self, force: bool) -> Value {
+        let json = self.poll_ids(&[], force);
+        assert_eq!(json["schema"], 2);
+        assert_eq!(json["providers"].as_array().unwrap().len(), 1);
+        json["providers"][0].clone()
+    }
+
+    fn edit_state(&self, id: &str, edit: impl FnOnce(&mut State)) {
+        let mut state = state::load(&self.state_dir(), id);
         edit(&mut state);
-        state::save(&self.state_dir(), &state).unwrap();
+        state::save(&self.state_dir(), id, &state).unwrap();
     }
 }
 
-fn ok_usage() -> String {
-    response("200 OK", &[], USAGE_BODY)
-}
-
 #[test]
-fn success_reports_fresh_usage_and_saves_a_snapshot() {
-    let fixture = Fixture::new(vec![ok_usage()]);
-    fixture.write_credentials("fixture-token", i64::MAX);
+fn success_reports_fresh_usage_and_saves_a_per_provider_snapshot() {
+    let fixture = Fixture::single(vec![ok(42.0)]);
     let json = fixture.json(false);
+    assert_eq!(json["id"], "fake");
+    assert_eq!(json["name"], "Fake Tool");
     assert_eq!(json["ok"], true);
     assert_eq!(json["stale"], false);
-    assert_eq!(json["error"], serde_json::Value::Null);
+    assert_eq!(json["error"], Value::Null);
     assert_eq!(json["session"]["percentage"], 42.0);
-    assert_eq!(json["models"][0]["id"], "fable");
-    assert_eq!(
-        json["source"],
-        fixture.credentials_path().display().to_string()
-    );
-    assert!(json["fetched_at"].as_i64().unwrap() <= json["now"].as_i64().unwrap());
-    let seen = fixture.server.seen();
-    assert_eq!(seen.len(), 1);
-    assert_eq!(
-        seen[0].header("authorization"),
-        Some("Bearer fixture-token")
-    );
-    assert!(state::load(&fixture.state_dir()).snapshot.is_some());
+    assert_eq!(json["source"], "/fake/fake");
+    assert!(json["fetched_at"].is_i64());
+    assert!(fixture.state_dir().join("providers/fake.json").is_file());
+    assert!(state::load(&fixture.state_dir(), "fake").snapshot.is_some());
 }
 
 #[test]
 fn rate_limit_starts_a_cooldown_that_blocks_automatic_and_early_manual_polls() {
-    let fixture = Fixture::new(vec![
-        ok_usage(),
-        response("429 Too Many Requests", &[("Retry-After", "600")], "{}"),
-    ]);
-    fixture.write_credentials("fixture-token", i64::MAX);
+    let fixture = Fixture::single(vec![ok(42.0), too_many("600")]);
     assert_eq!(fixture.json(false)["ok"], true);
 
     let limited = fixture.json(false);
@@ -107,8 +167,8 @@ fn rate_limit_starts_a_cooldown_that_blocks_automatic_and_early_manual_polls() {
     assert_eq!(limited["error"]["status"], 429);
     assert_eq!(limited["session"]["percentage"], 42.0, "cached snapshot");
     let until = limited["cooldown_until"].as_i64().unwrap();
-    let now = limited["now"].as_i64().unwrap();
-    assert!((599..=601).contains(&(until - now)), "{until} - {now}");
+    let now = fixture.poll_ids(&[], false)["now"].as_i64().unwrap();
+    assert!((598..=601).contains(&(until - now)), "{until} - {now}");
 
     for force in [false, true, false] {
         let blocked = fixture.json(force);
@@ -117,7 +177,7 @@ fn rate_limit_starts_a_cooldown_that_blocks_automatic_and_early_manual_polls() {
         assert_eq!(blocked["cooldown_until"], until);
     }
     assert_eq!(
-        fixture.server.seen().len(),
+        fixture.server("fake").seen().len(),
         2,
         "nothing sent during the cooldown"
     );
@@ -125,12 +185,8 @@ fn rate_limit_starts_a_cooldown_that_blocks_automatic_and_early_manual_polls() {
 
 #[test]
 fn manual_refresh_probes_once_a_minute_into_the_cooldown() {
-    let fixture = Fixture::new(vec![
-        response("429 Too Many Requests", &[("Retry-After", "900")], "{}"),
-        response("429 Too Many Requests", &[("Retry-After", "900")], "{}"),
-        ok_usage(),
-    ]);
-    fixture.write_credentials("fixture-token", i64::MAX);
+    let fixture = Fixture::single(vec![too_many("900"), too_many("900"), ok(42.0)]);
+    let server = fixture.server("fake");
     let first = fixture.json(false);
     assert_eq!(first["error"]["kind"], "rate_limited");
     assert_eq!(first["stale"], false, "no snapshot yet");
@@ -138,9 +194,8 @@ fn manual_refresh_probes_once_a_minute_into_the_cooldown() {
     let until = first["cooldown_until"].as_i64().unwrap();
 
     // Pretend the cooldown started 61 seconds ago.
-    fixture.edit_state(|state| {
-        let cooldown = state.cooldown.as_mut().unwrap();
-        cooldown.received_at_ms -= 61_000;
+    fixture.edit_state("fake", |state| {
+        state.cooldown.as_mut().unwrap().received_at_ms -= 61_000;
     });
     let until = until - 61;
     assert_eq!(
@@ -148,154 +203,83 @@ fn manual_refresh_probes_once_a_minute_into_the_cooldown() {
         until,
         "automatic polls never probe"
     );
-    assert_eq!(fixture.server.seen().len(), 1);
+    assert_eq!(server.seen().len(), 1);
 
     let probe = fixture.json(true);
-    assert_eq!(fixture.server.seen().len(), 2, "one manual probe");
+    assert_eq!(server.seen().len(), 2, "one manual probe");
     assert_eq!(probe["error"]["kind"], "rate_limited");
     assert_eq!(
         probe["cooldown_until"], until,
         "a failed probe keeps the deadline"
     );
     assert_eq!(fixture.json(true)["cooldown_until"], until);
-    assert_eq!(
-        fixture.server.seen().len(),
-        2,
-        "no second probe within a minute"
-    );
+    assert_eq!(server.seen().len(), 2, "no second probe within a minute");
 
-    fixture.edit_state(|state| {
+    fixture.edit_state("fake", |state| {
         let cooldown = state.cooldown.as_mut().unwrap();
         cooldown.last_probe_ms = Some(cooldown.last_probe_ms.unwrap() - 61_000);
     });
     let recovered = fixture.json(true);
     assert_eq!(recovered["ok"], true);
-    assert_eq!(recovered["cooldown_until"], serde_json::Value::Null);
-    assert!(state::load(&fixture.state_dir()).cooldown.is_none());
+    assert_eq!(recovered["cooldown_until"], Value::Null);
+    assert!(state::load(&fixture.state_dir(), "fake").cooldown.is_none());
 }
 
 #[test]
 fn expired_cooldowns_resume_automatic_polls() {
-    let fixture = Fixture::new(vec![
-        response("429 Too Many Requests", &[], "{}"),
-        ok_usage(),
-    ]);
-    fixture.write_credentials("fixture-token", i64::MAX);
+    let fixture = Fixture::single(vec![response("429 Too Many Requests", &[], "{}"), ok(1.0)]);
     let limited = fixture.json(false);
-    let now = limited["now"].as_i64().unwrap();
     let until = limited["cooldown_until"].as_i64().unwrap();
+    let now = state::load(&fixture.state_dir(), "fake")
+        .last_attempt_ms
+        .unwrap()
+        / 1000;
     assert!(
         (59..=61).contains(&(until - now)),
         "429 without Retry-After waits 60s"
     );
-    fixture.edit_state(|state| state.cooldown.as_mut().unwrap().received_at_ms -= 60_000);
+    fixture.edit_state("fake", |state| {
+        state.cooldown.as_mut().unwrap().received_at_ms -= 60_000
+    });
     assert_eq!(fixture.json(false)["ok"], true);
-    assert_eq!(fixture.server.seen().len(), 2);
+    assert_eq!(fixture.server("fake").seen().len(), 2);
 }
 
 #[test]
-fn server_errors_without_retry_after_do_not_cool_down_or_fall_back() {
-    let fixture = Fixture::new(vec![
+fn server_errors_without_retry_after_do_not_cool_down() {
+    let fixture = Fixture::single(vec![
         response("503 Service Unavailable", &[], "{}"),
-        ok_usage(),
+        ok(1.0),
     ]);
-    fixture.write_credentials("fixture-token", i64::MAX);
     let failed = fixture.json(false);
     assert_eq!(failed["error"]["kind"], "http");
     assert_eq!(failed["error"]["status"], 503);
-    assert_eq!(failed["cooldown_until"], serde_json::Value::Null);
+    assert_eq!(failed["cooldown_until"], Value::Null);
     assert_eq!(fixture.json(false)["ok"], true);
-    assert_eq!(
-        fixture.server.paths(),
-        ["GET /api/oauth/usage", "GET /api/oauth/usage"]
-    );
-}
-
-#[test]
-fn auth_failure_keeps_the_snapshot_stale() {
-    let fixture = Fixture::new(vec![ok_usage(), response("401 Unauthorized", &[], "{}")]);
-    fixture.write_credentials("fixture-token", i64::MAX);
-    fixture.json(false);
-    let json = fixture.json(false);
-    assert_eq!(json["error"]["kind"], "auth");
-    assert_eq!(json["stale"], true);
-    assert_eq!(json["weekly"]["percentage"], 63.0);
-}
-
-#[test]
-fn missing_credentials_send_nothing() {
-    let fixture = Fixture::new(vec![]);
-    let json = fixture.json(false);
-    assert_eq!(json["error"]["kind"], "no_credentials");
-    assert_eq!(json["session"]["available"], false);
-    fixture.write_credentials("", i64::MAX);
-    assert_eq!(fixture.json(false)["error"]["kind"], "no_credentials");
-    assert!(fixture.server.seen().is_empty());
-}
-
-#[test]
-fn expired_tokens_are_renewed_by_the_cli_then_reread() {
-    let fixture = Fixture::new(vec![ok_usage()]);
-    fixture.write_credentials("fixture-expired", 0);
-    let calls = Rc::new(Cell::new(0));
-    let counter = Rc::clone(&calls);
-    let credentials = fixture.credentials_path();
-    let expected_dir = credentials.parent().unwrap().to_path_buf();
-    let env = fixture.env_with_refresh(move |dir| {
-        assert_eq!(dir, expected_dir);
-        counter.set(counter.get() + 1);
-        std::fs::write(
-            &credentials,
-            r#"{"claudeAiOauth":{"accessToken":"fixture-renewed","expiresAt":9999999999999}}"#,
-        )
-        .unwrap();
-        true
-    });
-    let json: serde_json::Value =
-        serde_json::from_str(&output::to_json_line(&poll(&env, false))).unwrap();
-    assert_eq!(json["ok"], true);
-    assert_eq!(calls.get(), 1);
-    assert_eq!(
-        fixture.server.seen()[0].header("authorization"),
-        Some("Bearer fixture-renewed")
-    );
-}
-
-#[test]
-fn failed_renewal_reports_token_expired_without_a_request() {
-    let fixture = Fixture::new(vec![]);
-    fixture.write_credentials("fixture-expired", 0);
-    let env = fixture.env_with_refresh(|_| false);
-    let json: serde_json::Value =
-        serde_json::from_str(&output::to_json_line(&poll(&env, false))).unwrap();
-    assert_eq!(json["error"]["kind"], "token_expired");
-    assert!(fixture.server.seen().is_empty());
+    assert_eq!(fixture.server("fake").seen().len(), 2);
 }
 
 #[test]
 fn a_poll_waiting_on_the_lock_reuses_the_result_that_just_landed() {
-    let fixture = Fixture::new(vec![]);
-    fixture.write_credentials("fixture-token", i64::MAX);
-    let held = state::lock(&fixture.state_dir()).unwrap();
+    let fixture = Fixture::single(vec![]);
+    let held = state::lock(&fixture.state_dir(), "fake").unwrap();
     let state_dir = fixture.state_dir();
-    let credentials_path = fixture.credentials_path();
-    let client_urls = (fixture.server.usage_url(), fixture.server.messages_url());
+    let url = fixture.server("fake").url("/usage");
     let waiter = std::thread::spawn(move || {
         let env = Env {
             state_dir: Some(state_dir),
-            credentials_path: Some(credentials_path),
-            client: Client::with_urls(&client_urls.0, &client_urls.1, false),
-            refresh_token: Box::new(|_| false),
+            agent: http::agent(false),
+            providers: vec![Box::new(HttpFake { id: "fake", url })],
         };
-        output::to_json_line(&poll(&env, false))
+        output::to_json_line(&poll(&env, &[], false))
     });
     std::thread::sleep(std::time::Duration::from_millis(200));
     // The "other process" finishes a successful poll while holding the lock.
-    let data = crate::usage::parse_usage_body(USAGE_BODY).unwrap();
     state::save(
         &fixture.state_dir(),
+        "fake",
         &State {
-            snapshot: Some(data),
+            snapshot: Some(serde_json::from_str(&usage(42.0)).unwrap()),
             fetched_at: Some(now_ms() / 1000),
             last_attempt_ms: Some(now_ms()),
             ..Default::default()
@@ -303,16 +287,18 @@ fn a_poll_waiting_on_the_lock_reuses_the_result_that_just_landed() {
     )
     .unwrap();
     drop(held);
-    let json: serde_json::Value = serde_json::from_str(&waiter.join().unwrap()).unwrap();
-    assert_eq!(json["ok"], true);
-    assert_eq!(json["session"]["percentage"], 42.0);
-    assert!(fixture.server.seen().is_empty(), "no second request");
+    let json: Value = serde_json::from_str(&waiter.join().unwrap()).unwrap();
+    assert_eq!(json["providers"][0]["ok"], true);
+    assert_eq!(json["providers"][0]["session"]["percentage"], 42.0);
+    assert!(
+        fixture.server("fake").seen().is_empty(),
+        "no second request"
+    );
 }
 
 #[test]
 fn unusable_state_directory_still_polls() {
-    let fixture = Fixture::new(vec![ok_usage()]);
-    fixture.write_credentials("fixture-token", i64::MAX);
+    let fixture = Fixture::single(vec![ok(1.0)]);
     // A file where the directory should be makes locking fail.
     std::fs::write(fixture.state_dir(), "not a directory").unwrap();
     assert_eq!(fixture.json(false)["ok"], true);

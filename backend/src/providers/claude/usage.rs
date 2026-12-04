@@ -8,27 +8,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ureq::http::HeaderMap;
 
+use super::error::ClaudeError;
 use crate::diag;
-use crate::error::PollError;
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct UsageSection {
-    pub available: bool,
-    pub percentage: f64,
-    pub resets_at: Option<i64>,
-}
-
-/// Paid extra usage, shown only once a plan window is spent and credits are
-/// actually covering the overflow.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct CreditsSection {
-    /// Share of the cap already spent, 0 to 100.
-    pub percentage: f64,
-    /// What is left, in whole currency units.
-    pub remaining: f64,
-    /// The cap, in whole currency units.
-    pub total: f64,
-}
+use crate::provider::{CreditsSection, ModelUsage, UsageData, UsageSection};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UsageLimit {
@@ -43,7 +25,7 @@ pub struct UsageLimit {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct UsageData {
+pub struct ClaudeUsage {
     pub session: UsageSection,
     pub weekly: UsageSection,
     #[serde(default)]
@@ -52,7 +34,7 @@ pub struct UsageData {
     pub limits: Vec<UsageLimit>,
 }
 
-impl UsageData {
+impl ClaudeUsage {
     fn any_available(&self) -> bool {
         self.session.available
             || self.weekly.available
@@ -66,7 +48,7 @@ impl UsageData {
 
     /// The usage endpoint is authoritative about which windows exist; header
     /// probes only supply timers for windows it actually reported.
-    pub fn fill_missing_reset_times(&mut self, fallback: &UsageData) {
+    pub fn fill_missing_reset_times(&mut self, fallback: &ClaudeUsage) {
         for (section, fallback) in [
             (&mut self.session, &fallback.session),
             (&mut self.weekly, &fallback.weekly),
@@ -76,6 +58,51 @@ impl UsageData {
             }
         }
     }
+
+    /// The provider-neutral reading. Model-scoped limits become `models`.
+    pub fn into_usage_data(self, source: Option<String>) -> UsageData {
+        UsageData {
+            models: models(&self.limits),
+            session: self.session,
+            weekly: self.weekly,
+            credits: self.credits,
+            source,
+        }
+    }
+}
+
+/// Model-scoped quotas (e.g. Fable). Ids are slugs of the model name. When
+/// one model has several quotas, the weekly one keeps the bare id and the
+/// others use their unique limit key.
+fn models(limits: &[UsageLimit]) -> Vec<ModelUsage> {
+    let scoped: Vec<_> = limits
+        .iter()
+        .filter_map(|limit| limit.model.as_ref().map(|model| (limit, model)))
+        .collect();
+    let weekly = |kind: &str| kind == "weekly_scoped" || kind.starts_with("seven_day");
+    let mut order: Vec<usize> = (0..scoped.len()).collect();
+    order.sort_by_key(|&index| (!weekly(&scoped[index].0.kind), index));
+    let mut ids = vec![String::new(); scoped.len()];
+    for index in order {
+        let (limit, model) = scoped[index];
+        let slug = limit_slug(model);
+        ids[index] = if ids.contains(&slug) {
+            limit.key.clone()
+        } else {
+            slug
+        };
+    }
+    scoped
+        .into_iter()
+        .zip(ids)
+        .map(|((limit, _), id)| ModelUsage {
+            id,
+            label: limit.label.clone(),
+            usage: limit.usage.clone(),
+            kind: limit.kind.clone(),
+            active: limit.is_active,
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -118,21 +145,21 @@ impl SpendAmount {
 
 /// Parses a usage endpoint body. A body without any usable window is an
 /// unexpected response, distinct from auth and network failures.
-pub fn parse_usage_body(body: &str) -> Result<UsageData, PollError> {
+pub fn parse_usage_body(body: &str) -> Result<ClaudeUsage, ClaudeError> {
     let response: UsageResponse = serde_json::from_str(body).map_err(|error| {
         diag::log(format!("unexpected Claude usage response: {error}"));
-        PollError::UnexpectedResponse
+        ClaudeError::UnexpectedResponse
     })?;
     let data = usage_from_response(response);
     if !data.any_available() {
         diag::log("unexpected Claude usage response: no usable usage limits");
-        return Err(PollError::UnexpectedResponse);
+        return Err(ClaudeError::UnexpectedResponse);
     }
     Ok(data)
 }
 
-fn usage_from_response(response: UsageResponse) -> UsageData {
-    let mut data = UsageData {
+fn usage_from_response(response: UsageResponse) -> ClaudeUsage {
+    let mut data = ClaudeUsage {
         limits: parse_limits(
             response.limits.as_deref().unwrap_or_default(),
             &response.extra,
@@ -174,7 +201,7 @@ fn usage_from_response(response: UsageResponse) -> UsageData {
     data
 }
 
-fn claude_credits(spend: &SpendResponse, data: &UsageData) -> Option<CreditsSection> {
+fn claude_credits(spend: &SpendResponse, data: &ClaudeUsage) -> Option<CreditsSection> {
     let used = spend.used.as_ref()?.major();
     let total = spend.limit.as_ref()?.major();
     if !spend.enabled || !total.is_finite() || total <= 0.0 {
@@ -393,8 +420,8 @@ pub fn has_rate_limit_headers(headers: &HeaderMap) -> bool {
     .any(|name| headers.contains_key(*name))
 }
 
-pub fn parse_rate_limit_headers(headers: &HeaderMap) -> UsageData {
-    let mut data = UsageData::default();
+pub fn parse_rate_limit_headers(headers: &HeaderMap) -> ClaudeUsage {
+    let mut data = ClaudeUsage::default();
     data.session.percentage =
         header_f64(headers, "anthropic-ratelimit-unified-5h-utilization") * 100.0;
     data.session.resets_at =

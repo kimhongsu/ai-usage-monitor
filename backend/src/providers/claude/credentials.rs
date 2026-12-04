@@ -7,8 +7,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::error::ClaudeError;
 use crate::diag;
-use crate::error::PollError;
 
 pub struct Credentials {
     pub access_token: String,
@@ -106,7 +106,7 @@ pub fn refresh_with(
     credentials: Credentials,
     refresh: impl FnOnce(),
     reread: impl FnOnce() -> Option<Credentials>,
-) -> Result<Credentials, PollError> {
+) -> Result<Credentials, ClaudeError> {
     if !is_token_expired(credentials.expires_at) {
         return Ok(credentials);
     }
@@ -114,7 +114,7 @@ pub fn refresh_with(
     refresh();
     reread()
         .filter(|credentials| !is_token_expired(credentials.expires_at))
-        .ok_or(PollError::TokenExpired)
+        .ok_or(ClaudeError::TokenExpired)
 }
 
 #[cfg(test)]
@@ -218,7 +218,7 @@ mod tests {
                 || {},
                 || reread.map(|expires_at| creds("still-expired", Some(expires_at))),
             );
-            assert_eq!(outcome.unwrap_err(), PollError::TokenExpired);
+            assert_eq!(outcome.unwrap_err(), ClaudeError::TokenExpired);
         }
     }
 

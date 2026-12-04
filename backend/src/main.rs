@@ -4,11 +4,7 @@
 //! always prints exactly one JSON line on stdout and exits 0. Diagnostics go
 //! to stderr only with `--verbose`. Tokens are never printed or logged.
 
-mod cli;
-mod credentials;
 mod diag;
-mod error;
-mod fetch;
 mod http;
 mod output;
 mod poll;
@@ -18,7 +14,6 @@ mod retry_after;
 mod state;
 #[cfg(test)]
 mod testutil;
-mod usage;
 
 use std::process::ExitCode;
 
@@ -57,7 +52,7 @@ fn main() -> ExitCode {
         }
     };
     diag::set_enabled(args.verbose);
-    let output = poll::poll(&poll::Env::from_system(), args.force);
+    let output = poll::poll(&poll::Env::from_system(), &[], args.force);
     println!("{}", output::to_json_line(&output));
     ExitCode::SUCCESS
 }

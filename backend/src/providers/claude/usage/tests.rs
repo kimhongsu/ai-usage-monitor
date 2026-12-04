@@ -3,7 +3,7 @@ use ureq::http::{HeaderName, HeaderValue};
 
 const FIXTURE: &str = include_str!("fixtures/claude.json");
 
-fn usage_from_json(json: &str) -> UsageData {
+fn usage_from_json(json: &str) -> ClaudeUsage {
     let response: UsageResponse = serde_json::from_str(json).expect("fixture should deserialize");
     usage_from_response(response)
 }
@@ -54,7 +54,7 @@ fn malformed_usage_responses_are_unexpected() {
     ] {
         assert_eq!(
             parse_usage_body(json),
-            Err(PollError::UnexpectedResponse),
+            Err(ClaudeError::UnexpectedResponse),
             "{json}"
         );
     }
@@ -100,7 +100,7 @@ fn weekly_and_fable_only_usage_preserves_the_absent_session() {
         r#"{"five_hour":null,"seven_day":{"utilization":26},"limits":[{"kind":"weekly_scoped","percent":43,"scope":{"model":{"display_name":"Fable"}}}]}"#,
     )
     .unwrap();
-    let cached: UsageData = serde_json::from_str(&serde_json::to_string(&data).unwrap()).unwrap();
+    let cached: ClaudeUsage = serde_json::from_str(&serde_json::to_string(&data).unwrap()).unwrap();
     assert_eq!(cached, data);
     assert!(!data.session.available);
     assert!(data.weekly.available);
@@ -337,4 +337,26 @@ fn slugs_are_lowercase_and_underscored() {
     assert_eq!(limit_slug("Future Model 2"), "future_model_2");
     assert_eq!(limit_slug("A/B"), "a_b");
     assert_eq!(limit_slug("同じ"), "unnamed");
+}
+
+#[test]
+fn model_limits_become_models_and_duplicate_ids_fall_back_to_limit_keys() {
+    let data = parse_usage_body(FIXTURE).unwrap().into_usage_data(None);
+    assert_eq!(data.models.len(), 1);
+    assert_eq!(data.models[0].id, "fable");
+    assert_eq!(data.models[0].label, "Fable");
+    assert_eq!(data.models[0].usage.percentage, 18.0);
+
+    let data = parse_usage_body(
+        r#"{"limits":[
+            {"kind":"weekly_scoped","percent":43,"scope":{"model":{"display_name":"Fable"}}},
+            {"kind":"monthly_scoped","percent":7,"scope":{"model":{"display_name":"Fable"}}},
+            {"kind":"session","percent":1}
+        ], "seven_day_opus": {"utilization": 15}}"#,
+    )
+    .unwrap()
+    .into_usage_data(Some("/x".into()));
+    let ids: Vec<String> = data.models.into_iter().map(|model| model.id).collect();
+    assert_eq!(ids, ["monthly_scoped_fable", "opus", "fable"]);
+    assert_eq!(data.source.as_deref(), Some("/x"));
 }

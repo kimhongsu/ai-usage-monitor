@@ -3,10 +3,8 @@
 use std::process::Command;
 
 fn temp_root(name: &str) -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!(
-        "ai-usage-backend-it-{name}-{}",
-        std::process::id()
-    ));
+    let root =
+        std::env::temp_dir().join(format!("ai-usage-backend-it-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     root
@@ -28,7 +26,12 @@ fn poll_without_credentials_prints_one_json_line_and_exits_zero() {
         let stdout = String::from_utf8(output.stdout).unwrap();
         assert_eq!(stdout.lines().count(), 1, "{stdout}");
         let json: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
-        assert_eq!(json["schema"], 1);
+        assert_eq!(json["schema"], 2);
+        assert!(json["now"].is_i64());
+        assert_eq!(json["providers"].as_array().unwrap().len(), 1);
+        let json = &json["providers"][0];
+        assert_eq!(json["id"], "claude");
+        assert_eq!(json["name"], "Claude Code");
         assert_eq!(json["ok"], false);
         assert_eq!(json["error"]["kind"], "no_credentials");
         assert_eq!(json["session"]["available"], false);
@@ -40,7 +43,10 @@ fn poll_without_credentials_prints_one_json_line_and_exits_zero() {
         let stderr = String::from_utf8(output.stderr).unwrap();
         assert_eq!(stderr.is_empty(), !args.contains(&"--verbose"), "{stderr}");
     }
-    assert!(root.join("state/claude-usage-monitor/state.json").is_file());
+    assert!(
+        root.join("state/ai-usage-monitor/providers/claude.json")
+            .is_file()
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

@@ -1,9 +1,11 @@
-//! Persistent state in `${XDG_STATE_HOME:-~/.local/state}/claude-usage-monitor/`:
-//! the last good snapshot, the Retry-After cooldown and the last outcome.
+//! Per-provider state in `${XDG_STATE_HOME:-~/.local/state}/ai-usage-monitor/providers/`:
+//! the last good snapshot, the Retry-After cooldown and the last outcome of
+//! each provider, in `<id>.json`.
 //!
-//! `state.json` is written atomically (temp file + fsync + rename). A separate
-//! `state.lock` file is held with an exclusive `flock` for the whole poll, so
-//! two backend processes never talk to the server at the same time.
+//! `<id>.json` is written atomically (temp file + fsync + rename). A separate
+//! `<id>.lock` file is held with an exclusive `flock` while that provider is
+//! polled, so two backend processes never talk to the same service at once,
+//! while different providers never wait for each other.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::Write;
@@ -13,13 +15,11 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::diag;
-use crate::error::PollError;
+use crate::provider::{ProviderError, UsageData};
 use crate::retry_after::Cooldown;
-use crate::usage::UsageData;
 
 const STATE_VERSION: u32 = 1;
-const STATE_FILE: &str = "state.json";
-const LOCK_FILE: &str = "state.lock";
+const PROVIDERS_DIR: &str = "providers";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct State {
@@ -38,7 +38,7 @@ pub struct State {
     pub last_attempt_ms: Option<i64>,
     /// The outcome of that poll, `None` on success.
     #[serde(default)]
-    pub last_error: Option<PollError>,
+    pub last_error: Option<ProviderError>,
 }
 
 pub fn state_dir() -> Option<PathBuf> {
@@ -54,12 +54,25 @@ fn state_dir_from(
         Some(base) => base,
         None => PathBuf::from(home.filter(|home| !home.is_empty())?).join(".local/state"),
     };
-    Some(base.join("claude-usage-monitor"))
+    Some(base.join("ai-usage-monitor"))
 }
 
-/// Loads the state; a missing or unreadable file is an empty state.
-pub fn load(dir: &Path) -> State {
-    let path = dir.join(STATE_FILE);
+fn state_file(id: &str) -> String {
+    format!("{id}.json")
+}
+
+fn lock_file(id: &str) -> String {
+    format!("{id}.lock")
+}
+
+/// Where the per-provider files live under the state directory.
+pub fn providers_dir(dir: &Path) -> PathBuf {
+    dir.join(PROVIDERS_DIR)
+}
+
+/// Loads a provider's state; a missing or unreadable file is an empty state.
+pub fn load(dir: &Path, id: &str) -> State {
+    let path = providers_dir(dir).join(state_file(id));
     let content = match std::fs::read_to_string(&path) {
         Ok(content) => content,
         Err(error) => {
@@ -82,13 +95,14 @@ pub fn load(dir: &Path) -> State {
     }
 }
 
-pub fn save(dir: &Path, state: &State) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
+pub fn save(dir: &Path, id: &str, state: &State) -> std::io::Result<()> {
+    let dir = providers_dir(dir);
+    std::fs::create_dir_all(&dir)?;
     let mut state = state.clone();
     state.version = STATE_VERSION;
     let json = serde_json::to_vec_pretty(&state).map_err(std::io::Error::other)?;
-    let target = dir.join(STATE_FILE);
-    let temp = dir.join(format!(".{STATE_FILE}.{}.tmp", std::process::id()));
+    let target = dir.join(state_file(id));
+    let temp = dir.join(format!(".{}.{}.tmp", state_file(id), std::process::id()));
     let result = (|| {
         let mut file = OpenOptions::new()
             .write(true)
@@ -106,26 +120,27 @@ pub fn save(dir: &Path, state: &State) -> std::io::Result<()> {
     result
 }
 
-/// An exclusive advisory lock on `state.lock`, released on drop.
+/// An exclusive advisory lock on `<id>.lock`, released on drop.
 pub struct StateLock {
     _file: File,
     /// Whether another process held the lock and we had to wait for it.
     pub waited: bool,
 }
 
-pub fn lock(dir: &Path) -> std::io::Result<StateLock> {
-    std::fs::create_dir_all(dir)?;
+pub fn lock(dir: &Path, id: &str) -> std::io::Result<StateLock> {
+    let dir = providers_dir(dir);
+    std::fs::create_dir_all(&dir)?;
     let file = OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
         .mode(0o600)
-        .open(dir.join(LOCK_FILE))?;
+        .open(dir.join(lock_file(id)))?;
     let waited = match file.try_lock() {
         Ok(()) => false,
         Err(TryLockError::WouldBlock) => {
-            diag::log("another poll is running; waiting for it");
+            diag::log(format!("{id}: another poll is running; waiting for it"));
             file.lock()?;
             true
         }
@@ -140,19 +155,19 @@ pub fn lock(dir: &Path) -> std::io::Result<StateLock> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::provider::UsageSection;
     use crate::testutil::TempDir;
-    use crate::usage::UsageSection;
 
     #[test]
     fn state_dir_follows_xdg_state_home() {
         assert_eq!(
             state_dir_from(Some("/x/state".into()), Some("/home/u".into())),
-            Some(PathBuf::from("/x/state/claude-usage-monitor"))
+            Some(PathBuf::from("/x/state/ai-usage-monitor"))
         );
         for xdg in [None, Some("".into()), Some("relative/state".into())] {
             assert_eq!(
                 state_dir_from(xdg, Some("/home/u".into())),
-                Some(PathBuf::from("/home/u/.local/state/claude-usage-monitor"))
+                Some(PathBuf::from("/home/u/.local/state/ai-usage-monitor"))
             );
         }
         assert_eq!(state_dir_from(None, None), None);
@@ -161,8 +176,8 @@ mod tests {
     #[test]
     fn round_trips_atomically_and_tolerates_bad_files() {
         let root = TempDir::new("state");
-        let dir = root.path().join("nested/claude-usage-monitor");
-        assert_eq!(load(&dir), State::default());
+        let dir = root.path().join("nested/ai-usage-monitor");
+        assert_eq!(load(&dir, "sample"), State::default());
 
         let state = State {
             snapshot: Some(UsageData {
@@ -181,37 +196,42 @@ mod tests {
                 last_probe_ms: None,
             }),
             last_attempt_ms: Some(3),
-            last_error: Some(PollError::HttpStatus(429)),
+            last_error: Some(ProviderError::http(429, "sign in")),
             ..Default::default()
         };
-        save(&dir, &state).unwrap();
-        let loaded = load(&dir);
+        save(&dir, "sample", &state).unwrap();
+        let loaded = load(&dir, "sample");
         assert_eq!(loaded.version, STATE_VERSION);
         assert_eq!(loaded.snapshot, state.snapshot);
         assert_eq!(loaded.cooldown, state.cooldown);
         assert_eq!(loaded.last_error, state.last_error);
         // No temp files are left behind.
-        let names: Vec<_> = std::fs::read_dir(&dir)
+        let files = providers_dir(&dir);
+        let names: Vec<_> = std::fs::read_dir(&files)
             .unwrap()
             .map(|entry| entry.unwrap().file_name())
             .collect();
-        assert_eq!(names, vec![std::ffi::OsString::from(STATE_FILE)]);
+        assert_eq!(names, vec![std::ffi::OsString::from("sample.json")]);
+        // Each provider has its own file.
+        assert_eq!(load(&dir, "other"), State::default());
 
-        std::fs::write(dir.join(STATE_FILE), "{ not json").unwrap();
-        assert_eq!(load(&dir), State::default());
-        std::fs::write(dir.join(STATE_FILE), r#"{"version": 99}"#).unwrap();
-        assert_eq!(load(&dir), State::default());
+        std::fs::write(files.join("sample.json"), "{ not json").unwrap();
+        assert_eq!(load(&dir, "sample"), State::default());
+        std::fs::write(files.join("sample.json"), r#"{"version": 99}"#).unwrap();
+        assert_eq!(load(&dir, "sample"), State::default());
     }
 
     #[test]
     fn lock_is_exclusive_between_holders() {
         let root = TempDir::new("lock");
-        let first = lock(root.path()).unwrap();
+        let first = lock(root.path(), "sample").unwrap();
+        // Another provider's lock is independent.
+        assert!(!lock(root.path(), "other").unwrap().waited);
         assert!(!first.waited);
         let dir = root.path().to_path_buf();
         let (sender, receiver) = std::sync::mpsc::channel();
         let waiter = std::thread::spawn(move || {
-            let second = lock(&dir).unwrap();
+            let second = lock(&dir, "sample").unwrap();
             sender.send(()).unwrap();
             second.waited
         });

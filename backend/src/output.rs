@@ -1,19 +1,26 @@
-//! The schema-1 JSON line printed on stdout (docs/DESIGN.md).
+//! The schema-2 JSON line printed on stdout (docs/DESIGN.md).
 
 use serde::Serialize;
 
-use crate::error::PollError;
-use crate::usage::{UsageData, UsageSection, limit_slug};
+use crate::provider::{ProviderError, UsageData, UsageSection};
 
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 #[derive(Debug, Serialize)]
 pub struct Output {
     pub schema: u32,
+    pub now: i64,
+    /// In request order.
+    pub providers: Vec<ProviderOut>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProviderOut {
+    pub id: String,
+    pub name: String,
     pub ok: bool,
     pub stale: bool,
     pub fetched_at: Option<i64>,
-    pub now: i64,
     pub cooldown_until: Option<i64>,
     pub error: Option<ErrorOut>,
     pub session: SectionOut,
@@ -59,31 +66,32 @@ pub struct ModelOut {
     pub active: bool,
 }
 
-/// What the poll produced, before rendering.
+/// What one provider's poll produced, before rendering.
 pub struct Outcome<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
     pub snapshot: Option<&'a UsageData>,
     pub fetched_at: Option<i64>,
-    pub error: Option<PollError>,
+    pub error: Option<ProviderError>,
     pub cooldown_until: Option<i64>,
     pub source: Option<String>,
-    pub now: i64,
 }
 
-pub fn render(outcome: Outcome<'_>) -> Output {
+pub fn render_provider(outcome: Outcome<'_>) -> ProviderOut {
     let snapshot = outcome.snapshot;
     let has_data = snapshot.is_some();
     let credits = snapshot.and_then(|data| data.credits.as_ref());
-    Output {
-        schema: SCHEMA,
+    ProviderOut {
+        id: outcome.id.to_string(),
+        name: outcome.name.to_string(),
         ok: outcome.error.is_none(),
         stale: outcome.error.is_some() && has_data,
         fetched_at: has_data.then_some(outcome.fetched_at).flatten(),
-        now: outcome.now,
         cooldown_until: outcome.cooldown_until,
         error: outcome.error.map(|error| ErrorOut {
-            kind: error.kind(),
-            message: error.message(),
-            status: error.status(),
+            kind: error.kind.as_str(),
+            message: error.message,
+            status: error.status,
         }),
         session: snapshot
             .map(|data| section(&data.session))
@@ -100,7 +108,22 @@ pub fn render(outcome: Outcome<'_>) -> Output {
                 balance: finite(credits.remaining),
             })
             .unwrap_or_default(),
-        models: snapshot.map(models).unwrap_or_default(),
+        models: snapshot
+            .map(|data| {
+                data.models
+                    .iter()
+                    .map(|model| ModelOut {
+                        id: model.id.clone(),
+                        label: model.label.clone(),
+                        available: model.usage.available,
+                        percentage: percent(model.usage.percentage),
+                        resets_at: model.usage.resets_at,
+                        kind: model.kind.clone(),
+                        active: model.active,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
         source: outcome.source,
     }
 }
@@ -122,48 +145,11 @@ fn section(section: &UsageSection) -> SectionOut {
     }
 }
 
-/// Model-scoped quotas (e.g. Fable). Ids are slugs of the model name. When
-/// one model has several quotas, the weekly one keeps the bare id and the
-/// others use their unique limit key.
-fn models(data: &UsageData) -> Vec<ModelOut> {
-    let scoped: Vec<_> = data
-        .limits
-        .iter()
-        .filter_map(|limit| limit.model.as_ref().map(|model| (limit, model)))
-        .collect();
-    let weekly = |kind: &str| kind == "weekly_scoped" || kind.starts_with("seven_day");
-    let mut order: Vec<usize> = (0..scoped.len()).collect();
-    order.sort_by_key(|&index| (!weekly(&scoped[index].0.kind), index));
-    let mut ids = vec![String::new(); scoped.len()];
-    for index in order {
-        let (limit, model) = scoped[index];
-        let slug = limit_slug(model);
-        ids[index] = if ids.contains(&slug) {
-            limit.key.clone()
-        } else {
-            slug
-        };
-    }
-    scoped
-        .into_iter()
-        .zip(ids)
-        .map(|((limit, _), id)| ModelOut {
-            id,
-            label: limit.label.clone(),
-            available: limit.usage.available,
-            percentage: percent(limit.usage.percentage),
-            resets_at: limit.usage.resets_at,
-            kind: limit.kind.clone(),
-            active: limit.is_active,
-        })
-        .collect()
-}
-
 pub fn to_json_line(output: &Output) -> String {
     serde_json::to_string(output).unwrap_or_else(|_| {
         // Serializing plain data cannot fail; keep the "always one JSON line" promise anyway.
         format!(
-            r#"{{"schema":{SCHEMA},"ok":false,"stale":false,"fetched_at":null,"now":{},"cooldown_until":null,"error":{{"kind":"unexpected","message":"internal serialization error","status":null}},"session":{{"available":false,"percentage":0.0,"resets_at":null}},"weekly":{{"available":false,"percentage":0.0,"resets_at":null}},"credits":{{"available":false,"percentage":0.0,"remaining":0.0,"total":0.0,"balance":0.0}},"models":[],"source":null}}"#,
+            r#"{{"schema":{SCHEMA},"now":{},"providers":[]}}"#,
             output.now
         )
     })
@@ -172,86 +158,119 @@ pub fn to_json_line(output: &Output) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::usage::parse_usage_body;
+    use crate::provider::{CreditsSection, ErrorKind, ModelUsage};
     use serde_json::{Value, json};
 
-    const FIXTURE: &str = include_str!("usage/fixtures/claude.json");
+    fn sample() -> UsageData {
+        UsageData {
+            session: UsageSection {
+                available: true,
+                percentage: 40.0,
+                resets_at: Some(1_764_807_000),
+            },
+            weekly: UsageSection {
+                available: true,
+                percentage: 6.0,
+                resets_at: Some(1_765_200_000),
+            },
+            credits: None,
+            models: vec![ModelUsage {
+                id: "fable".into(),
+                label: "Fable".into(),
+                usage: UsageSection {
+                    available: true,
+                    percentage: 12.0,
+                    resets_at: Some(1_765_200_000),
+                },
+                kind: "weekly_scoped".into(),
+                active: true,
+            }],
+            source: Some("/stale/source".into()),
+        }
+    }
 
-    fn render_json(outcome: Outcome<'_>) -> Value {
-        let line = to_json_line(&render(outcome));
+    fn outcome<'a>(snapshot: Option<&'a UsageData>, error: Option<ProviderError>) -> Outcome<'a> {
+        Outcome {
+            id: "sample",
+            name: "Sample Tool",
+            snapshot,
+            fetched_at: Some(1_764_800_000),
+            error,
+            cooldown_until: None,
+            source: Some("/home/user/.sample/login.json".into()),
+        }
+    }
+
+    fn render_json(providers: Vec<ProviderOut>) -> Value {
+        let line = to_json_line(&Output {
+            schema: SCHEMA,
+            now: 1_764_800_005,
+            providers,
+        });
         assert!(!line.contains('\n'), "exactly one line");
         serde_json::from_str(&line).unwrap()
     }
 
     #[test]
     fn success_matches_the_schema_example_shape() {
-        let data = parse_usage_body(FIXTURE).unwrap();
-        let json = render_json(Outcome {
-            snapshot: Some(&data),
-            fetched_at: Some(1_764_800_000),
-            error: None,
-            cooldown_until: None,
-            source: Some("/home/user/.claude/.credentials.json".into()),
-            now: 1_764_800_005,
-        });
+        let data = sample();
+        let json = render_json(vec![render_provider(outcome(Some(&data), None))]);
         assert_eq!(
             json,
             json!({
-                "schema": 1,
-                "ok": true,
-                "stale": false,
-                "fetched_at": 1_764_800_000,
+                "schema": 2,
                 "now": 1_764_800_005,
-                "cooldown_until": null,
-                "error": null,
-                "session": {"available": true, "percentage": 42.0, "resets_at": 1_800_008_100},
-                "weekly": {"available": true, "percentage": 63.0, "resets_at": 1_800_273_600},
-                "credits": {"available": false, "percentage": 0.0, "remaining": 0.0, "total": 0.0, "balance": 0.0},
-                "models": [{"id": "fable", "label": "Fable", "available": true, "percentage": 18.0,
-                            "resets_at": 1_800_273_600, "kind": "weekly_scoped", "active": true}],
-                "source": "/home/user/.claude/.credentials.json"
+                "providers": [{
+                    "id": "sample",
+                    "name": "Sample Tool",
+                    "ok": true,
+                    "stale": false,
+                    "fetched_at": 1_764_800_000,
+                    "cooldown_until": null,
+                    "error": null,
+                    "session": {"available": true, "percentage": 40.0, "resets_at": 1_764_807_000},
+                    "weekly": {"available": true, "percentage": 6.0, "resets_at": 1_765_200_000},
+                    "credits": {"available": false, "percentage": 0.0, "remaining": 0.0, "total": 0.0, "balance": 0.0},
+                    "models": [{"id": "fable", "label": "Fable", "available": true, "percentage": 12.0,
+                                "resets_at": 1_765_200_000, "kind": "weekly_scoped", "active": true}],
+                    "source": "/home/user/.sample/login.json"
+                }]
             })
         );
     }
 
     #[test]
     fn errors_keep_the_last_snapshot_as_stale() {
-        let data = parse_usage_body(FIXTURE).unwrap();
-        let json = render_json(Outcome {
-            snapshot: Some(&data),
-            fetched_at: Some(1_764_800_000),
-            error: Some(PollError::CoolingDown(429)),
-            cooldown_until: Some(1_764_800_900),
-            source: None,
-            now: 1_764_800_005,
-        });
-        assert_eq!(json["ok"], false);
-        assert_eq!(json["stale"], true);
-        assert_eq!(json["cooldown_until"], 1_764_800_900);
-        assert_eq!(json["error"]["kind"], "rate_limited");
-        assert_eq!(json["error"]["status"], 429);
-        assert_eq!(json["session"]["percentage"], 42.0);
-        assert_eq!(json["fetched_at"], 1_764_800_000);
+        let data = sample();
+        let mut limited = outcome(Some(&data), Some(ProviderError::cooling_down(429)));
+        limited.cooldown_until = Some(1_764_800_900);
+        let json = render_json(vec![render_provider(limited)]);
+        let provider = &json["providers"][0];
+        assert_eq!(provider["ok"], false);
+        assert_eq!(provider["stale"], true);
+        assert_eq!(provider["cooldown_until"], 1_764_800_900);
+        assert_eq!(provider["error"]["kind"], "rate_limited");
+        assert_eq!(provider["error"]["status"], 429);
+        assert_eq!(provider["session"]["percentage"], 40.0);
+        assert_eq!(provider["fetched_at"], 1_764_800_000);
     }
 
     #[test]
     fn errors_without_data_report_unavailable_windows() {
-        let json = render_json(Outcome {
-            snapshot: None,
-            fetched_at: None,
-            error: Some(PollError::NoCredentials),
-            cooldown_until: None,
-            source: Some("/x/.credentials.json".into()),
-            now: 5,
-        });
-        assert_eq!(json["ok"], false);
-        assert_eq!(json["stale"], false);
-        assert_eq!(json["fetched_at"], Value::Null);
-        assert_eq!(json["error"]["kind"], "no_credentials");
-        assert_eq!(json["error"]["status"], Value::Null);
-        assert_eq!(json["session"]["available"], false);
-        assert_eq!(json["weekly"]["available"], false);
-        assert_eq!(json["models"], json!([]));
+        let json = render_json(vec![render_provider(outcome(
+            None,
+            Some(ProviderError::new(ErrorKind::NoCredentials, "sign in")),
+        ))]);
+        let provider = &json["providers"][0];
+        assert_eq!(provider["ok"], false);
+        assert_eq!(provider["stale"], false);
+        assert_eq!(provider["fetched_at"], Value::Null);
+        assert_eq!(provider["error"]["kind"], "no_credentials");
+        assert_eq!(provider["error"]["message"], "sign in");
+        assert_eq!(provider["error"]["status"], Value::Null);
+        assert_eq!(provider["session"]["available"], false);
+        assert_eq!(provider["weekly"]["available"], false);
+        assert_eq!(provider["models"], json!([]));
     }
 
     #[test]
@@ -262,39 +281,38 @@ mod tests {
                 percentage: 112.5,
                 resets_at: None,
             },
-            credits: Some(crate::usage::CreditsSection {
+            credits: Some(CreditsSection {
                 percentage: 27.18,
                 remaining: 36.41,
                 total: 50.0,
             }),
             ..Default::default()
         };
-        let json = render_json(Outcome {
-            snapshot: Some(&data),
-            fetched_at: Some(1),
-            error: None,
-            cooldown_until: None,
-            source: None,
-            now: 2,
-        });
-        assert_eq!(json["session"]["percentage"], 100.0);
+        let json = render_json(vec![render_provider(outcome(Some(&data), None))]);
+        let provider = &json["providers"][0];
+        assert_eq!(provider["session"]["percentage"], 100.0);
         assert_eq!(
-            json["credits"],
+            provider["credits"],
             json!({"available": true, "percentage": 27.18, "remaining": 36.41, "total": 50.0, "balance": 36.41})
         );
     }
 
     #[test]
-    fn duplicate_model_ids_fall_back_to_limit_keys() {
-        let data = parse_usage_body(
-            r#"{"limits":[
-                {"kind":"weekly_scoped","percent":43,"scope":{"model":{"display_name":"Fable"}}},
-                {"kind":"monthly_scoped","percent":7,"scope":{"model":{"display_name":"Fable"}}},
-                {"kind":"session","percent":1}
-            ], "seven_day_opus": {"utilization": 15}}"#,
-        )
-        .unwrap();
-        let ids: Vec<String> = models(&data).into_iter().map(|model| model.id).collect();
-        assert_eq!(ids, ["monthly_scoped_fable", "opus", "fable"]);
+    fn providers_keep_their_order() {
+        let json = render_json(vec![
+            render_provider(Outcome {
+                id: "b",
+                name: "B",
+                ..outcome(None, None)
+            }),
+            render_provider(Outcome {
+                id: "a",
+                name: "A",
+                ..outcome(None, None)
+            }),
+        ]);
+        assert_eq!(json["providers"][0]["id"], "b");
+        assert_eq!(json["providers"][1]["id"], "a");
+        assert_eq!(json["providers"][1]["name"], "A");
     }
 }

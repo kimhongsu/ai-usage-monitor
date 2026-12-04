@@ -202,11 +202,6 @@ impl<'a> FetchContext<'a> {
         self.agent
     }
 
-    /// Whether this fetch is a manual probe admitted during a cooldown.
-    pub fn manual_probe(&self) -> bool {
-        self.manual_probe
-    }
-
     /// Feeds the status and `Retry-After` of a response from the provider's
     /// primary usage request into the cooldown. Call it only for requests
     /// whose rate limit should pause polling; a 2xx clears the cooldown.
