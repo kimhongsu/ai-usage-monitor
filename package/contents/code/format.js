@@ -188,10 +188,11 @@ function panelModelId(id) {
 //   weeklyOnly : 7d만 있음 (`weekly.available && !session.available`)
 //   modelId    : 패널에 따로 보여 줄 모델 id ("" = 없음)
 //   modelRow   : weeklyOnly이고 모델이 있으면 2행이 모델 주간 한도
-//   modelColumn: 5h가 있고 모델이 있으면 오른쪽에 모델 열 (1행 8칸 막대, 2행 텍스트)
-function panelLayout(usage, providerId) {
+//   modelColumn: 5h가 있고 모델이 있으면 오른쪽에 모델 열 (1행 모델 이름, 2행 막대)
+// showModel이 false면(설정 showPanelModel) 패널 모델을 따로 보이지 않습니다. 생략하면 true.
+function panelLayout(usage, providerId, showModel) {
     var weeklyOnly = windowAvailable(usage, "weekly") && !windowAvailable(usage, "session");
-    var modelId = panelModelId(providerId);
+    var modelId = showModel === false ? "" : panelModelId(providerId);
     var hasModel = modelId !== "" && modelAvailable(usage, modelId);
     return {
         weeklyOnly: weeklyOnly,
@@ -400,6 +401,11 @@ function formatLine(display, resetsAt, nowSec, overrides) {
         return text;
     }
     return text + " · " + formatDurationShort(reset - num(nowSec, 0), overrides);
+}
+
+// usage_line에서 남은 시간을 뺀 값 부분 ("12% · 4d" → "12%"; "--", "!"는 그대로).
+function lineValue(line) {
+    return String(line).split(" · ")[0];
 }
 
 // 원본 format_usage_line (`{<provider>.<window>.display:usage_line}`).

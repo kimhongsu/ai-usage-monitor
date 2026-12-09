@@ -22,6 +22,8 @@ KCM.SimpleKCM {
     property bool cfg_showBadgeDefault
     property bool cfg_showDivider
     property bool cfg_showDividerDefault
+    property bool cfg_showPanelModel
+    property bool cfg_showPanelModelDefault
     property var cfg_enabledProviders: []
     property var cfg_enabledProvidersDefault: []
     property string cfg_backendPath
@@ -155,6 +157,11 @@ KCM.SimpleKCM {
             text: i18n("Show divider")
             checked: page.cfg_showDivider
             onToggled: page.cfg_showDivider = checked
+        }
+        QQC2.CheckBox {
+            text: i18n("Show Claude Fable usage separately")
+            checked: page.cfg_showPanelModel
+            onToggled: page.cfg_showPanelModel = checked
         }
 
         Item {

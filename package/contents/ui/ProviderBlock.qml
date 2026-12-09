@@ -1,12 +1,14 @@
 /*
  * 패널 위젯에서 provider 하나의 블록 (원본 classic-usage-widget의 <provider>-provider 슬롯).
  *
- * 왼쪽 끝 x=0이 막대 왼쪽 끝입니다 (원본 provider-row x=41 안의 위치).
- *   1행 y=5 : 5h 막대 + usage_line (7d만 있으면 7d)
- *   2행 y=28: 7d 막대 + usage_line (credits가 있으면 credits overlay + `$x.xx`,
- *             7d만 있고 패널 모델이 있으면 모델 주간 한도)
- *   패널 모델 열: 오른쪽 +3px, 1행 8칸 막대 w=87, 2행 `<모델> 12% · 4d` w=90
- *   막대 폭은 칸 수 × 11 - 1 (칸 수 = ceil(10 / provider 수)), 텍스트는 막대 +4px.
+ * 왼쪽 끝 x=0이 막대 왼쪽 끝입니다.
+ *   1행: 5h 막대 (7d만 있으면 7d)
+ *   2행: 7d 막대 (credits가 있으면 credits overlay + `$x.xx`,
+ *        7d만 있고 패널 모델이 있으면 모델 주간 한도)
+ *   값(`12%`)은 막대 오른쪽 valueGap 뒤에 막대 채움 색으로 씁니다. 남은 시간은 tooltip과 popup에서 봅니다.
+ *   패널 모델 열(설정 showPanelModel): 값 끝 + valueGap, 1행 모델 이름(12px + 1px), 2행 모델 막대 + 값
+ *   값 열 폭은 지금 보이는 값 중 가장 긴 것에 맞춥니다.
+ *   막대 폭은 칸 수 × 11 - 1 (칸 수 = ceil(10 / provider 수)).
  *
  * 5h/7d 라벨 열은 CompactRepresentation이 한 번만 그립니다. 예외로 provider가
  * 여럿이고 이 블록의 두 줄이 모두 7d이거나 weekly 창이 7d가 아닐 때(예: 30d)는 블록 안에 자체 라벨을 둡니다
@@ -29,24 +31,28 @@ Item {
     property string usageDirection: "used"
     property bool dark: true
     property bool single: true          // 켜진 provider가 하나뿐인가
+    property bool showModel: true       // 설정 showPanelModel
 
     // 기하와 글꼴 (CompactRepresentation이 공통으로 계산)
     property real s: 1
     property font font
+    property real valuePixelSize: 13 * s
+    property real valueGap: 3 * s
     property int segments: 10
     property real barWidth: 109 * s
-    property real valueGap: 4 * s
-    property real valueWidth: 62 * s
-    property real rowHeight: 13 * s
+    property real rowHeight: 17 * s
+    property real row1Y: 4 * s
+    property real row2Y: 25 * s
+    property real singleRowY: 14.5 * s
     property real labelWidth: 18 * s
-    property real labelOffset: 28 * s   // 라벨 왼쪽 끝 → 막대 왼쪽 끝
+    property real labelOffset: 21 * s   // 라벨 왼쪽 끝 → 막대 왼쪽 끝
     property string sessionLabel: "5h"
     property string weeklyLabel: "7d"
 
     // ---- 데이터 상태 ----
     readonly property var colors: Format.palette(dark)
     readonly property var pcolors: Format.providerColors(providerId, dark)
-    readonly property var layoutState: Format.panelLayout(usage, providerId)
+    readonly property var layoutState: Format.panelLayout(usage, providerId, showModel)
     readonly property bool weeklyOnly: layoutState.weeklyOnly
     readonly property bool sessionAvailable: Format.windowAvailable(usage, "session")
     readonly property bool creditsAvailable: Format.creditsAvailable(usage)
@@ -56,10 +62,10 @@ Item {
     readonly property var model: Format.findModel(usage, modelId)
     readonly property string modelLabel: model && model.label ? model.label : modelId
 
-    readonly property string sessionLine: Format.usageLine(usage, "session", usageDirection, nowSec, loading)
-    readonly property string weeklyLine: Format.usageLine(usage, "weekly", usageDirection, nowSec, loading)
-    readonly property string modelLine: Format.modelUsageLine(usage, modelId, usageDirection, nowSec, loading)
-    readonly property string creditsLine: Format.creditsText(usage)
+    readonly property string sessionText: Format.lineValue(Format.usageLine(usage, "session", usageDirection, nowSec, loading))
+    readonly property string weeklyText: Format.lineValue(Format.usageLine(usage, "weekly", usageDirection, nowSec, loading))
+    readonly property string modelText: Format.lineValue(Format.modelUsageLine(usage, modelId, usageDirection, nowSec, loading))
+    readonly property string creditsText: Format.creditsText(usage)
 
     readonly property real sessionValue: Format.windowDisplay(usage, "session", usageDirection)
     readonly property real weeklyValue: Format.windowDisplay(usage, "weekly", usageDirection)
@@ -67,7 +73,7 @@ Item {
     readonly property real modelValue: Format.modelDisplay(usage, modelId, usageDirection)
 
     // ---- 기하 ----
-    // provider가 하나이고 7d만 있으면 한 줄을 가운데(y=16)에 둡니다.
+    // provider가 하나이고 7d만 있으면 한 줄을 가운데에 둡니다.
     readonly property bool singleRow: single && weeklyOnly && !modelRow
     // weekly 막대가 7d가 아닌 창(예: Codex 무료 요금제 30d)이면 공통 라벨 열과 맞지 않으므로
     // provider가 여럿일 때 블록 안에 자체 라벨을 둡니다.
@@ -75,16 +81,55 @@ Item {
     readonly property bool innerLabels: !single && (modelRow || ownWeeklyLabel !== weeklyLabel)
     readonly property real barX: innerLabels ? labelOffset : 0
 
+    // 모델 이름 글꼴: 12px 글꼴(정수 px로 바뀐 값) + 1px. pixelSize가 정수라 13 * s와는 결과가 다를 수 있습니다.
+    property font modelLabelFont: Qt.font({
+        family: block.font.family,
+        pixelSize: Math.max(1, Qt.font({ pixelSize: Math.max(1, 12 * block.s) }).pixelSize + block.s),
+        weight: block.font.weight
+    })
+
     TextMetrics {
         id: modelMetrics
-        font: block.font
-        text: block.modelLabel + " 100% · 4.5d"
+        font: block.modelLabelFont
+        text: block.modelLabel
     }
 
-    readonly property real modelWidth: Math.ceil(Math.max(90 * s, modelMetrics.advanceWidth + 2))
-    readonly property real rowsWidth: barX + barWidth + valueGap
-        + (modelRow ? Math.max(valueWidth, modelWidth) : valueWidth)
-    readonly property real modelX: rowsWidth + 3 * s
+    // 1행, 2행 값
+    readonly property string row1Text: weeklyOnly && creditsAvailable ? creditsText
+        : weeklyOnly ? weeklyText : sessionText
+    readonly property bool row1ValueVisible: (!weeklyOnly || modelRow) && (weeklyOnly || sessionAvailable)
+    readonly property string row2Text: modelRow ? modelLabel + " " + modelText
+        : creditsAvailable ? creditsText : weeklyText
+
+    // 값 열 폭: 지금 보이는 값 중 가장 긴 것. 모델 열은 그 끝에서 valueGap 뒤에 둡니다 (라벨↔막대, 막대↔값과 같은 간격).
+    TextMetrics {
+        id: row1Metrics
+        font: valueMetrics.font
+        text: block.row1ValueVisible ? block.row1Text : ""
+    }
+    TextMetrics {
+        id: row2Metrics
+        font: valueMetrics.font
+        text: block.row2Text
+    }
+    // 모델 값 열 폭("100%" 기준)
+    TextMetrics {
+        id: valueMetrics
+        font.family: block.font.family
+        font.pixelSize: Math.max(1, block.valuePixelSize)
+        font.weight: Font.Bold
+        text: "100%"
+    }
+
+    readonly property real valueWidth: Math.ceil(Math.max(row1Metrics.advanceWidth, row2Metrics.advanceWidth))
+    readonly property real rowsWidth: barX + barWidth + valueGap + valueWidth
+
+    // 모델 막대: 최대 6칸. 열 폭은 막대 + 값, 모델 이름보다는 넓게.
+    readonly property int modelSegments: Math.min(6, segments)
+    readonly property real modelBarWidth: (modelSegments * 11 - 1) * s
+    readonly property real modelValueWidth: Math.ceil(valueMetrics.advanceWidth + 1)
+    readonly property real modelWidth: Math.ceil(Math.max(modelBarWidth + valueGap + modelValueWidth, modelMetrics.advanceWidth + 2))
+    readonly property real modelX: rowsWidth + valueGap
 
     implicitWidth: modelColumn ? modelX + modelWidth : rowsWidth
     implicitHeight: 46 * s
@@ -93,26 +138,26 @@ Item {
     UsageRow {
         visible: !block.weeklyOnly || block.modelRow
         x: 0
-        y: 5 * block.s
-        width: block.barX + block.barWidth + block.valueGap + block.valueWidth
+        y: block.row1Y
+        width: block.rowsWidth
         height: block.rowHeight
         scaleFactor: block.s
         labelWidth: block.labelWidth
         labelVisible: block.innerLabels
         barOffset: block.barX
         barWidth: block.barWidth
-        segments: block.segments
         valueGap: block.valueGap
         valueWidth: block.valueWidth
+        segments: block.segments
         fontPixelSize: block.font.pixelSize
+        valuePixelSize: block.valuePixelSize
 
         label: block.weeklyOnly ? block.ownWeeklyLabel : block.sessionLabel
         barValue: block.weeklyOnly ? block.weeklyValue : block.sessionValue
         // 원본: 5h 막대와 값은 session.available일 때만, weekly 막대는 항상
         barVisible: block.weeklyOnly || block.sessionAvailable
         valueVisible: block.weeklyOnly || block.sessionAvailable
-        valueText: block.weeklyOnly && block.creditsAvailable ? block.creditsLine
-                 : block.weeklyOnly ? block.weeklyLine : block.sessionLine
+        valueText: block.row1Text
         overlayVisible: block.weeklyOnly && block.creditsAvailable
         overlayValue: block.creditsValue
         overlayColor: block.colors.credits
@@ -120,32 +165,31 @@ Item {
         labelColor: block.colors.label
         fillColor: block.pcolors.fill
         trackColor: block.colors.track
-        valueColor: overlayVisible ? block.colors.credits : block.pcolors.value
     }
 
     // 2행: 7d (credits가 있으면 credits 막대 overlay + `$x.xx`)
     //      7d만 있고 패널 모델이 있으면 2행은 모델 주간 한도
     UsageRow {
         x: 0
-        y: (block.singleRow ? 16 : 28) * block.s
-        width: block.barX + block.barWidth + block.valueGap + valueWidth
+        y: block.singleRow ? block.singleRowY : block.row2Y
+        width: block.rowsWidth
         height: block.rowHeight
         scaleFactor: block.s
         labelWidth: block.labelWidth
         labelVisible: block.innerLabels
         barOffset: block.barX
         barWidth: block.barWidth
-        segments: block.segments
         valueGap: block.valueGap
-        valueWidth: block.modelRow ? block.modelWidth : block.valueWidth
+        valueWidth: block.valueWidth
+        segments: block.segments
         fontPixelSize: block.font.pixelSize
+        valuePixelSize: block.valuePixelSize
 
         label: block.ownWeeklyLabel
         barValue: block.modelRow ? block.modelValue : block.weeklyValue
         barVisible: true
         valueVisible: true
-        valueText: block.modelRow ? block.modelLabel + " " + block.modelLine
-                 : block.creditsAvailable ? block.creditsLine : block.weeklyLine
+        valueText: block.row2Text
         overlayVisible: !block.modelRow && block.creditsAvailable
         overlayValue: block.creditsValue
         overlayColor: block.colors.credits
@@ -153,35 +197,41 @@ Item {
         labelColor: block.colors.label
         fillColor: block.modelRow ? block.pcolors.modelFill : block.pcolors.fill
         trackColor: block.colors.track
-        valueColor: block.modelRow ? block.pcolors.modelValue
-                  : overlayVisible ? block.colors.credits : block.pcolors.value
     }
 
-    // 패널 모델 열 (원본 <model>-provider): 1행 8칸 막대, 2행 텍스트
-    SegmentBar {
-        visible: block.modelColumn
-        x: block.modelX
-        y: 5 * block.s
-        width: 87 * block.s
-        height: block.rowHeight
-        segments: 8
-        gap: block.s
-        radius: 2 * block.s
-        value: block.modelValue
-        fillColor: block.pcolors.modelFill
-        trackColor: block.colors.track
-    }
+    // 패널 모델 열: 1행 모델 이름, 2행 모델 주간 막대 (7d 줄과 같은 높이)
     Text {
         visible: block.modelColumn
         x: block.modelX
-        y: 28 * block.s
+        y: block.row1Y
         width: block.modelWidth
         height: block.rowHeight
-        text: block.modelLabel + " " + block.modelLine
+        text: block.modelLabel
         color: block.pcolors.modelValue
-        font: block.font
+        font: block.modelLabelFont
         horizontalAlignment: Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
         textFormat: Text.PlainText
+    }
+    UsageRow {
+        visible: block.modelColumn
+        x: block.modelX
+        y: block.row2Y
+        width: block.modelWidth
+        height: block.rowHeight
+        scaleFactor: block.s
+        labelVisible: false
+        barOffset: 0
+        barWidth: block.modelBarWidth
+        valueGap: block.valueGap
+        valueWidth: block.modelValueWidth
+        segments: block.modelSegments
+        fontPixelSize: block.font.pixelSize
+        valuePixelSize: block.valuePixelSize
+
+        barValue: block.modelValue
+        valueText: block.modelText
+        fillColor: block.pcolors.modelFill
+        trackColor: block.colors.track
     }
 }

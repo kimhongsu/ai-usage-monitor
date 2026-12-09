@@ -127,7 +127,9 @@ pub trait Provider {
 
 (schema 1 시절 규칙과 같습니다. 원본 `src/themes/classic-usage-widget.json`, `theme_expression.rs`의 `format_usage_line`, `widget_tooltip.rs`의 `reset_countdown` 기준.)
 
-- 크기(높이 46 기준): divider x=0 w=2 + x=2 w=1, h=25, y=10. 라벨 x=13 w=18. 막대 x=41, 칸 수 × 11px − 1, 높이 13, 칸 간격 1, corner radius 2. 텍스트는 막대 오른쪽 +4px, 폭 62. 1행 y=5, 2행 y=28.
+- 크기(높이 46 기준): divider x=0 w=2 + x=2 w=1, h=25, y=10. 라벨 x=13, 13px, 폭은 글자 폭. 막대는 라벨 오른쪽 +3px, 칸 수 × 11px − 1, 높이 17, 칸 간격 1, corner radius 2. 1행 y=4, 2행 y=25 (한 줄이면 y=14.5).
+  - 원본과 다른 점: 값은 남은 시간 없이 `12%`만, 막대 오른쪽 +3px(라벨↔막대 간격과 같음)에 13px 굵게 막대 채움 색으로 씁니다. 남은 시간은 tooltip과 popup에서 봅니다.
+  - 패널 모델 열(Claude Fable)은 설정 `showPanelModel`(기본 켜짐)로 끌 수 있습니다. 켜져 있으면 값 열 끝 +3px에 1행 모델 이름(12px + 1px), 2행 모델 막대(최대 6칸)와 값을 둡니다. 값 열 폭은 지금 보이는 값 중 가장 긴 것에 맞춥니다.
 - 공통 색상(dark / light): divider `#505050`/`#A0A0A0`, `#282828`/`#E6E6E6`. 라벨 `#888888`/`#404040`. track `#444444`/`#AAAAAA`. credits `#F5A623`/`#C77700`.
 - 배지: provider 기본색에서 시작해 50→70 `#D08540`, 70→85 `#CC8C20`, 85→95 `#C45020`, 95→100 `#B82020`을 opacity로 겹칩니다.
 

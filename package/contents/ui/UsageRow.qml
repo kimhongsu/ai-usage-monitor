@@ -1,9 +1,9 @@
 /*
- * 원본 classic-usage-widget 한 줄: 라벨(`5h`/`7d`) + 10칸 막대 + usage_line 텍스트.
+ * 패널 한 줄: 라벨(`5h`/`7d`) + 막대 + 값(`12%`).
  *
- * 원본 px 기준(높이 46): 라벨 x=13 w=18, 막대 x=41 w=109 h=13, 텍스트는 막대 +4px, w=62.
- * 이 컴포넌트는 라벨 왼쪽 끝을 x=0으로 두고, 열 폭은 부모(CompactRepresentation)가
- * 정해 줍니다. 그래서 여러 줄의 막대와 텍스트 열이 정확히 맞춰집니다.
+ * 라벨 왼쪽 끝이 x=0이고, 막대는 barOffset에서 시작합니다. 값은 막대 오른쪽
+ * valueGap 뒤에 막대 채움 색으로 씁니다. 열 폭은 부모(CompactRepresentation)가
+ * 정해 주므로 여러 줄의 막대와 값이 정확히 맞춰집니다.
  */
 import QtQuick
 
@@ -17,10 +17,10 @@ Item {
 
     // 열 폭 (실제 px)
     property real labelWidth: 18 * scaleFactor
-    property real barOffset: 28 * scaleFactor      // 라벨 왼쪽 끝 → 막대 왼쪽 끝 (원본 41 - 13)
+    property real barOffset: 21 * scaleFactor      // 라벨 왼쪽 끝 → 막대 왼쪽 끝
     property real barWidth: 109 * scaleFactor
-    property real valueGap: 4 * scaleFactor
-    property real valueWidth: 62 * scaleFactor
+    property real valueGap: 3 * scaleFactor
+    property real valueWidth: 40 * scaleFactor
 
     property string label: ""
     property bool labelVisible: true
@@ -40,12 +40,14 @@ Item {
     property color labelColor: "#888888"
     property color fillColor: "#D97757"
     property color trackColor: "#444444"
-    property color valueColor: "#F09A7A"
+    // 값 글자색: 기본은 막대 채움 색 (credits overlay면 credits 색)
+    property color valueColor: overlayVisible ? overlayColor : fillColor
 
     property real fontPixelSize: 12 * scaleFactor
+    property real valuePixelSize: 13 * scaleFactor
 
     implicitWidth: barOffset + barWidth + valueGap + valueWidth
-    implicitHeight: 13 * scaleFactor
+    implicitHeight: 17 * scaleFactor
 
     Text {
         id: labelText
@@ -94,14 +96,15 @@ Item {
     Text {
         id: valueLabel
         visible: row.valueVisible
-        x: row.barOffset + row.barWidth + row.valueGap
+        // 칸 폭 내림으로 실제 막대 끝(layout.extent)이 barWidth보다 짧을 수 있어 그 끝에 붙입니다.
+        x: row.barOffset + track.layout.extent + row.valueGap
         width: row.valueWidth
         height: row.height
         text: row.valueText
         color: row.valueColor
         font.family: Kirigami.Theme.defaultFont.family
-        font.pixelSize: Math.max(1, row.fontPixelSize)
-        font.weight: Font.Medium
+        font.pixelSize: Math.max(1, row.valuePixelSize)
+        font.weight: Font.Bold
         horizontalAlignment: Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
         textFormat: Text.PlainText

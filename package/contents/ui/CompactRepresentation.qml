@@ -4,14 +4,14 @@
  * 원본 좌표(높이 46px 기준)를 패널 높이에 비례해 그대로 배치합니다.
  * 켜진 provider마다 아래 단위를 하나씩 가로로 놓습니다 (단위 사이 공백 8):
  *   divider  x=0 w=2 (+ x=2 w=1), y=10, h=25
- *   라벨     x=13 w=18          (1행 y=5, 2행 y=28, 7d만이면 y=16)
- *   블록     x=41, 막대 칸 수 ceil(10 / provider 수)
- *     블록 = 막대(칸 수 × 11 - 1, h=13, 칸 간격 1, radius 2) + 4 + 텍스트 w=62
+ *   라벨     x=13 w=18          (1행 y=4, 2행 y=25, 7d만이면 y=14.5)
+ *   블록     라벨 오른쪽 +3, 막대 칸 수 ceil(10 / provider 수)
+ *     블록 = 막대(칸 수 × 11 - 1, h=17, 칸 간격 1, radius 2) + 3 + 값(13px, 막대 채움 색)
  *     (블록 내부는 ProviderBlock.qml)
  * 그 오른쪽에 원본 tray 아이콘을 재현한 숫자 배지를 provider마다 하나씩 둡니다 (설정 showBadge).
  *
  * 읽는 값: root.enabledIds, root.provider(id), root.loading, root.nowSec,
- *          Plasmoid.configuration.usageDirection / showBadge / showDivider
+ *          Plasmoid.configuration.usageDirection / showBadge / showDivider / showPanelModel
  */
 import QtQuick
 import QtQuick.Layouts
@@ -35,13 +35,14 @@ Item {
     property string usageDirection: Plasmoid.configuration.usageDirection === "remaining" ? "remaining" : "used"
     property bool showBadge: Plasmoid.configuration.showBadge
     property bool showDivider: Plasmoid.configuration.showDivider
+    property bool showPanelModel: Plasmoid.configuration.showPanelModel
     property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
 
     readonly property int count: Math.max(1, entries ? entries.length : 0)
     readonly property int segments: Format.segmentsForCount(count)
 
     readonly property bool lastHasColumn: !!entries && entries.length > 0
-        && Format.panelLayout(entries[entries.length - 1].usage, entries[entries.length - 1].id).modelColumn
+        && Format.panelLayout(entries[entries.length - 1].usage, entries[entries.length - 1].id, showPanelModel).modelColumn
 
     // ---- 색상 ----
     readonly property color themeBackground: Kirigami.Theme.backgroundColor
@@ -53,7 +54,8 @@ Item {
 
     // ---- 기하 (수평 패널) ----
     readonly property real s: Math.max(0.1, (vertical ? 46 : height) / 46)
-    readonly property real fontPx: 12 * s
+    readonly property real fontPx: 13 * s                                       // 5h/7d 라벨
+    readonly property real valueFontPx: 13 * s
 
     TextMetrics {
         id: labelMetrics
@@ -63,20 +65,16 @@ Item {
         text: compact.sessionLabel.length > compact.weeklyLabel.length ? compact.sessionLabel : compact.weeklyLabel
     }
 
-    TextMetrics {
-        id: valueMetrics
-        font: labelMetrics.font
-        // 가장 긴 일반적인 값. 원본 Segoe UI보다 넓은 글꼴에서도 잘리지 않게 열 폭을 넓힙니다.
-        text: "100% · 4.5d"
-    }
-
     readonly property real leftPad: (showDivider ? 13 : 3) * s
-    readonly property real labelWidth: Math.ceil(Math.max(18 * s, labelMetrics.advanceWidth))
-    readonly property real barOffset: labelWidth + 10 * s                      // 원본 41 - 13 - 18
+    readonly property real labelWidth: Math.ceil(labelMetrics.advanceWidth)
+    // 라벨↔막대와 막대↔값 사이는 같은 최소 간격
+    readonly property real valueGap: 3 * s
+    readonly property real barOffset: labelWidth + valueGap
     readonly property real barWidth: (segments * 11 - 1) * s
-    readonly property real valueGap: 4 * s
-    readonly property real valueWidth: Math.ceil(Math.max(62 * s, valueMetrics.advanceWidth + 2))
-    readonly property real rowHeight: 13 * s
+    readonly property real rowHeight: 17 * s
+    readonly property real row1Y: 4 * s
+    readonly property real row2Y: 25 * s
+    readonly property real singleRowY: 14.5 * s                                // 46 높이의 가운데
     readonly property real blockGap: 3 * s
 
     // 단위 사이 공백 (앞 단위의 값 텍스트와 다음 단위의 divider 사이)
@@ -171,7 +169,7 @@ Item {
         property string providerId: ""
         property var usage: null
 
-        readonly property var layoutState: Format.panelLayout(usage, providerId)
+        readonly property var layoutState: Format.panelLayout(usage, providerId, compact.showPanelModel)
         readonly property string ownWeeklyLabel: Format.weeklyLabel(usage, compact.weeklyLabel)
 
         implicitWidth: compact.leftPad + compact.barOffset + block.implicitWidth
@@ -195,11 +193,11 @@ Item {
             color: compact.colors.dividerRight
         }
 
-        // 7d만 있으면 7d 한 줄(y=16), 7d와 패널 모델이 있으면 두 줄 모두 7d.
+        // 7d만 있으면 7d 한 줄(가운데), 7d와 패널 모델이 있으면 두 줄 모두 7d.
         Text {
             visible: !unit.layoutState.weeklyOnly || unit.layoutState.modelRow
             x: compact.leftPad
-            y: 5 * compact.s
+            y: compact.row1Y
             width: compact.labelWidth
             height: compact.rowHeight
             text: unit.layoutState.weeklyOnly ? unit.ownWeeklyLabel : compact.sessionLabel
@@ -211,7 +209,7 @@ Item {
         }
         Text {
             x: compact.leftPad
-            y: (unit.layoutState.weeklyOnly && !unit.layoutState.modelRow ? 16 : 28) * compact.s
+            y: unit.layoutState.weeklyOnly && !unit.layoutState.modelRow ? compact.singleRowY : compact.row2Y
             width: compact.labelWidth
             height: compact.rowHeight
             text: unit.ownWeeklyLabel
@@ -234,15 +232,19 @@ Item {
             nowSec: compact.nowSec
             usageDirection: compact.usageDirection
             dark: compact.dark
+            showModel: compact.showPanelModel
             // 라벨은 단위가 그리므로 블록은 provider 하나일 때처럼 배치합니다.
             single: true
             s: compact.s
             font: labelMetrics.font
+            valuePixelSize: compact.valueFontPx
+            valueGap: compact.valueGap
             segments: compact.segments
             barWidth: compact.barWidth
-            valueGap: compact.valueGap
-            valueWidth: compact.valueWidth
             rowHeight: compact.rowHeight
+            row1Y: compact.row1Y
+            row2Y: compact.row2Y
+            singleRowY: compact.singleRowY
             labelWidth: compact.labelWidth
             labelOffset: compact.barOffset
             sessionLabel: compact.sessionLabel
@@ -259,7 +261,7 @@ Item {
         property var usage: null
 
         readonly property var pcolors: Format.providerColors(providerId, compact.dark)
-        readonly property var layoutState: Format.panelLayout(usage, providerId)
+        readonly property var layoutState: Format.panelLayout(usage, providerId, compact.showPanelModel)
         readonly property var model: Format.findModel(usage, layoutState.modelId)
         readonly property string modelLabel: model && model.label ? model.label : layoutState.modelId
         readonly property bool creditsAvailable: Format.creditsAvailable(usage)

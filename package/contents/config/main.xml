@@ -24,6 +24,10 @@
             <label>Show the divider on the left of the panel widget</label>
             <default>true</default>
         </entry>
+        <entry name="showPanelModel" type="Bool">
+            <label>Show the panel model (Claude Fable) as a separate bar in the panel</label>
+            <default>true</default>
+        </entry>
         <entry name="enabledProviders" type="StringList">
             <label>Provider ids to show, in display order</label>
             <default>claude</default>
