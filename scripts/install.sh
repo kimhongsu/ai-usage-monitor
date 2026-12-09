@@ -87,7 +87,14 @@ build_backend() {
 
 install_backend() {
     local built="${repo_root}/backend/target/release/${BIN_NAME}"
-    [[ -x "${built}" ]] || die "${built} not found. Run without --no-build first."
+    if [[ ! -x "${built}" ]]; then
+        # --no-build without a release build: keep the backend that is already installed.
+        if [[ -x "${bin_path}" ]]; then
+            log "No release build at ${built}; keeping the installed backend ${bin_path}"
+            return 0
+        fi
+        die "${built} not found and no backend is installed at ${bin_path}. Run without --no-build first."
+    fi
     log "Installing backend to ${bin_path}"
     mkdir -p "${bin_dir}"
     # Copy then rename, so a running backend is never overwritten in place.
