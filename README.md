@@ -16,7 +16,7 @@ This project is a KDE Plasma port of [Claude Code Usage Monitor](https://github.
 
 ## Features
 
-- **Panel:** for each enabled provider, two rows (`5h`, `7d`) of 10-segment bars with the usage percentage and the time until reset (`40% · 2h`), plus a number badge like the original tray icon. The badge colour moves from orange through amber to red as usage reaches 50%, 70%, 85% and 95%.
+- **Panel:** for each enabled provider, two rows (`5h`, `7d`) of 10-segment bars with the usage percentage beside each bar (`40%`), plus a number badge like the original tray icon. For Claude Code, the Fable weekly limit gets its own small column. The time until reset is in the tooltip and the popup. The badge colour moves from orange through amber to red as usage reaches 50%, 70%, 85% and 95%.
 - **Several providers:** as in the original, each provider gets its own block, placed side by side, and the bars shrink to `ceil(10 / number of providers)` segments.
 - **Tooltip:** one summary line per provider, for example `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`.
 - Codex sends the window lengths itself; a window that is not 7 days (for example the 30-day window of the free plan) is labelled with its own length, such as `30d`.
@@ -76,6 +76,7 @@ Right-click the widget and choose **Configure AI Usage Monitor…**
 | Usage direction | Used | `Used` shows what has been used; `Remaining` shows what is left |
 | Show usage badge | On | Shows the number badge |
 | Show divider | On | Shows the divider on the left of the widget |
+| Show Claude Fable usage separately | On | Shows the Claude Fable weekly limit as its own column in the panel |
 | Backend path | Empty | Empty means `$HOME/.local/bin/ai-usage-backend`. Paths starting with `~/` also work |
 
 ## Short update intervals and Retry-After

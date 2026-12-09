@@ -16,7 +16,7 @@ Este proyecto es un port a KDE Plasma de [Claude Code Usage Monitor](https://git
 
 ## Características
 
-- **Panel:** para cada proveedor activado, dos filas (`5h`, `7d`) de barras de 10 segmentos con el porcentaje de uso y el tiempo hasta el restablecimiento (`40% · 2h`), además de una insignia numérica como la del icono de bandeja original. El color de la insignia pasa de naranja a ámbar y a rojo cuando el uso alcanza el 50%, 70%, 85% y 95%.
+- **Panel:** para cada proveedor activado, dos filas (`5h`, `7d`) de barras de 10 segmentos con el porcentaje de uso junto a cada barra (`40%`), además de una insignia numérica como la del icono de bandeja original. Para Claude Code, el límite semanal de Fable tiene su propia columna pequeña. El tiempo hasta el restablecimiento aparece en el tooltip y en el popup. El color de la insignia pasa de naranja a ámbar y a rojo cuando el uso alcanza el 50%, 70%, 85% y 95%.
 - **Varios proveedores:** como en el original, cada proveedor tiene su propio bloque, colocados uno junto a otro, y las barras se reducen a `ceil(10 / número de proveedores)` segmentos.
 - **Tooltip (información emergente):** una línea de resumen por proveedor, por ejemplo `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`.
 - Codex indica la duración de cada ventana; una ventana que no es de 7 días (por ejemplo, la de 30 días del plan gratuito) se etiqueta con su duración, como `30d`.
@@ -76,6 +76,7 @@ Haz clic derecho en el widget y elige **Configure AI Usage Monitor…**
 | Usage direction | Used | `Used` muestra lo consumido; `Remaining` muestra lo que queda |
 | Show usage badge | On | Muestra la insignia numérica |
 | Show divider | On | Muestra el divisor a la izquierda del widget |
+| Show Claude Fable usage separately | On | Muestra el límite semanal de Claude Fable como una columna propia en el panel |
 | Backend path | Vacío | Vacío significa `$HOME/.local/bin/ai-usage-backend`. También funcionan las rutas que empiezan por `~/` |
 
 ## Intervalos de actualización cortos y Retry-After

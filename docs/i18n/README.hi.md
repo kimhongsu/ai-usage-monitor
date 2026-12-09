@@ -16,7 +16,7 @@ KDE Plasma 6 का एक panel widget, जो AI coding tools की usage lim
 
 ## Features
 
-- **Panel:** हर enabled provider के लिए 10-segment bars की दो पंक्तियाँ (`5h`, `7d`), जिनमें usage प्रतिशत और reset तक का समय (`40% · 2h`) दिखता है, साथ ही मूल tray icon जैसा एक number badge। usage के 50%, 70%, 85% और 95% तक पहुँचने पर badge का रंग नारंगी से amber और फिर लाल हो जाता है।
+- **Panel:** हर enabled provider के लिए 10-segment bars की दो पंक्तियाँ (`5h`, `7d`), हर bar के दाईं ओर usage प्रतिशत (`40%`) के साथ, और मूल tray icon जैसा एक number badge। Claude Code के लिए Fable की weekly limit एक अलग छोटे column में दिखती है। reset तक का समय tooltip और popup में दिखता है। usage के 50%, 70%, 85% और 95% तक पहुँचने पर badge का रंग नारंगी से amber और फिर लाल हो जाता है।
 - **कई providers:** मूल ऐप की तरह हर provider का अपना block होता है, जो अगल-बगल रखे जाते हैं, और bars घटकर `ceil(10 / providers की संख्या)` segments के रह जाते हैं।
 - **Tooltip:** हर provider की एक सारांश पंक्ति, जैसे `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`।
 - Codex हर window की लंबाई खुद बताता है; जो window 7 दिन की नहीं है (जैसे free plan की 30 दिन की window), उस पर उसकी असली लंबाई लिखी जाती है, जैसे `30d`।
@@ -76,6 +76,7 @@ widget पर right-click करें और **Configure AI Usage Monitor…** 
 | Usage direction | Used | `Used` जो इस्तेमाल हो चुका है वह दिखाता है; `Remaining` जो बचा है वह दिखाता है |
 | Show usage badge | On | number badge दिखाता है |
 | Show divider | On | widget के बाईं ओर divider दिखाता है |
+| Show Claude Fable usage separately | On | panel में Claude Fable की weekly limit को अलग column में दिखाता है |
 | Backend path | Empty | खाली होने का मतलब `$HOME/.local/bin/ai-usage-backend`। `~/` से शुरू होने वाले paths भी काम करते हैं |
 
 ## छोटे update intervals और Retry-After

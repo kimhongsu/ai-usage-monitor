@@ -16,7 +16,7 @@ AI 코딩 도구의 사용량 한도를 보여 주는 KDE Plasma 6 panel widget�
 
 ## 기능
 
-- **패널:** 활성화된 각 provider마다 10칸짜리 막대 두 줄(`5h`, `7d`)에 사용률과 초기화까지 남은 시간(`40% · 2h`)을 표시하고, 원본의 트레이 아이콘처럼 숫자 배지도 함께 보여 줍니다. 배지 색상은 사용률이 50%, 70%, 85%, 95%에 도달할 때마다 주황색에서 호박색을 거쳐 빨간색으로 바뀝니다.
+- **패널:** 활성화된 각 provider마다 10칸짜리 막대 두 줄(`5h`, `7d`)과 막대 오른쪽의 사용률(`40%`)을 표시하고, 원본의 트레이 아이콘처럼 숫자 배지도 함께 보여 줍니다. Claude Code는 Fable 주간 한도를 작은 열로 따로 보여 줍니다. 초기화까지 남은 시간은 tooltip과 popup에서 볼 수 있습니다. 배지 색상은 사용률이 50%, 70%, 85%, 95%에 도달할 때마다 주황색에서 호박색을 거쳐 빨간색으로 바뀝니다.
 - **여러 provider:** 원본과 마찬가지로 provider마다 별도의 블록이 나란히 배치되며, 막대는 `ceil(10 / provider 수)`칸으로 줄어듭니다.
 - **툴팁:** provider마다 요약 한 줄을 보여 줍니다. 예: `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`
 - Codex는 창 길이를 직접 알려 줍니다. 7일이 아닌 창(예: 무료 요금제의 30일 창)은 `30d`처럼 실제 길이로 표시됩니다.
@@ -76,6 +76,7 @@ systemctl --user restart plasma-plasmashell
 | Usage direction | Used | `Used`는 사용한 양을, `Remaining`은 남은 양을 표시합니다 |
 | Show usage badge | On | 숫자 배지를 표시합니다 |
 | Show divider | On | 위젯 왼쪽에 구분선을 표시합니다 |
+| Show Claude Fable usage separately | On | 패널에 Claude Fable 주간 한도를 별도 열로 표시합니다 |
 | Backend path | Empty | 비워 두면 `$HOME/.local/bin/ai-usage-backend`를 사용합니다. `~/`로 시작하는 경로도 사용할 수 있습니다 |
 
 ## 짧은 갱신 간격과 Retry-After
