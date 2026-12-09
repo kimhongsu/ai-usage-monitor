@@ -60,6 +60,17 @@ Usa `scripts/install.sh --no-build` para actualizar solo el applet sin recompila
 systemctl --user restart plasma-plasmashell
 ```
 
+### Desde una release (sin Rust)
+
+Descarga `ai-usage-backend-x86_64-linux` e `io.github.kimhongsu.aiusagemonitor.plasmoid` desde la página de [Releases](https://github.com/kimhongsu/ai-usage-monitor/releases) y ejecuta:
+
+```bash
+install -Dm755 ai-usage-backend-x86_64-linux ~/.local/bin/ai-usage-backend
+kpackagetool6 --type Plasma/Applet --install io.github.kimhongsu.aiusagemonitor.plasmoid
+```
+
+El binario del backend está enlazado estáticamente y funciona en cualquier Linux x86_64. Para actualizar un applet ya instalado, usa `--upgrade` en lugar de `--install`.
+
 ## Añadir el widget a un panel
 
 1. Haz clic derecho en el panel y elige **Add or Manage Widgets…** (Añadir o gestionar widgets)

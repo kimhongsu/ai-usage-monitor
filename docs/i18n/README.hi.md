@@ -60,6 +60,17 @@ backend को दोबारा build किए बिना केवल appl
 systemctl --user restart plasma-plasmashell
 ```
 
+### Release से install करना (Rust की ज़रूरत नहीं)
+
+[Releases](https://github.com/kimhongsu/ai-usage-monitor/releases) page से `ai-usage-backend-x86_64-linux` और `io.github.kimhongsu.aiusagemonitor.plasmoid` download करें, फिर चलाएँ:
+
+```bash
+install -Dm755 ai-usage-backend-x86_64-linux ~/.local/bin/ai-usage-backend
+kpackagetool6 --type Plasma/Applet --install io.github.kimhongsu.aiusagemonitor.plasmoid
+```
+
+backend binary statically linked है, इसलिए यह किसी भी x86_64 Linux पर चलता है। पहले से installed applet को update करने के लिए `--install` की जगह `--upgrade` इस्तेमाल करें।
+
 ## Panel में widget जोड़ना
 
 1. Panel पर right-click करें और **Add or Manage Widgets…** (widgets जोड़ें या प्रबंधित करें) चुनें।

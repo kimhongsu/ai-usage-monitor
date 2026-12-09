@@ -60,6 +60,17 @@ backend를 다시 빌드하지 않고 applet만 갱신하려면 `scripts/install
 systemctl --user restart plasma-plasmashell
 ```
 
+### Release 파일로 설치 (Rust 불필요)
+
+[Releases](https://github.com/kimhongsu/ai-usage-monitor/releases) 페이지에서 `ai-usage-backend-x86_64-linux`와 `io.github.kimhongsu.aiusagemonitor.plasmoid`를 내려받은 뒤 다음을 실행합니다.
+
+```bash
+install -Dm755 ai-usage-backend-x86_64-linux ~/.local/bin/ai-usage-backend
+kpackagetool6 --type Plasma/Applet --install io.github.kimhongsu.aiusagemonitor.plasmoid
+```
+
+backend 바이너리는 정적 링크되어 있어 x86_64 Linux라면 배포판에 상관없이 실행됩니다. 이미 설치된 applet을 갱신할 때는 `--install` 대신 `--upgrade`를 씁니다.
+
 ## 패널에 위젯 추가
 
 1. 패널을 우클릭하고 **Add or Manage Widgets…** (위젯 추가 또는 관리)를 선택합니다.

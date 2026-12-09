@@ -60,6 +60,17 @@ scripts/install.sh
 systemctl --user restart plasma-plasmashell
 ```
 
+### 从发布版安装（无需 Rust）
+
+从 [Releases](https://github.com/kimhongsu/ai-usage-monitor/releases) 页面下载 `ai-usage-backend-x86_64-linux` 和 `io.github.kimhongsu.aiusagemonitor.plasmoid`，然后运行：
+
+```bash
+install -Dm755 ai-usage-backend-x86_64-linux ~/.local/bin/ai-usage-backend
+kpackagetool6 --type Plasma/Applet --install io.github.kimhongsu.aiusagemonitor.plasmoid
+```
+
+后端二进制文件为静态链接，可在任何 x86_64 Linux 上运行。更新已安装的小部件时，请用 `--upgrade` 代替 `--install`。
+
 ## 将小部件添加到面板
 
 1. 右键单击面板，选择 **Add or Manage Widgets…**（添加或管理小部件…）
