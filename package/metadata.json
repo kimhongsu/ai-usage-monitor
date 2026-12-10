@@ -16,7 +16,7 @@
         "Id": "io.github.kimhongsu.aiusagemonitor",
         "License": "MIT",
         "Name": "AI Usage Monitor",
-        "Version": "0.1.0",
+        "Version": "0.2.0",
         "Website": "https://github.com/CodeZeno/Claude-Code-Usage-Monitor"
     },
     "X-Plasma-API-Minimum-Version": "6.0"
