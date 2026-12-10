@@ -32,7 +32,8 @@ var DARK_PALETTE = {
     dividerRight: "#282828",
     label: "#888888",
     track: "#444444",
-    credits: "#F5A623"
+    credits: "#F5A623",
+    pace: "#000000"
 };
 
 var LIGHT_PALETTE = {
@@ -40,7 +41,8 @@ var LIGHT_PALETTE = {
     dividerRight: "#E6E6E6",
     label: "#404040",
     track: "#AAAAAA",
-    credits: "#C77700"
+    credits: "#C77700",
+    pace: "#000000"
 };
 
 // ---------------------------------------------------------------------------
@@ -401,6 +403,71 @@ function formatLine(display, resetsAt, nowSec, overrides) {
         return text;
     }
     return text + " · " + formatDurationShort(reset - num(nowSec, 0), overrides);
+}
+
+// 패널 값 옆의 남은 시간: 내림한 정수. 1일 이상 "6d", 1시간 이상 "23h", 그 밖에는 분 "25m".
+function resetShort(seconds) {
+    seconds = Math.max(0, num(seconds, 0));
+    if (seconds <= 0) {
+        return "";
+    }
+    if (seconds >= 86400) {
+        return Math.floor(seconds / 86400) + "d";
+    }
+    if (seconds >= 3600) {
+        return Math.floor(seconds / 3600) + "h";
+    }
+    return Math.max(1, Math.floor(seconds / 60)) + "m";
+}
+
+// 창 길이(초). session은 5시간, weekly는 weekly.label(예: "30d")의 일수, 없으면 7일.
+var SESSION_SECONDS = 5 * 3600;
+var WEEK_SECONDS = 7 * 86400;
+
+function windowSeconds(usage, key) {
+    if (key === "session") {
+        return SESSION_SECONDS;
+    }
+    var m = /^(\d+)d$/.exec(weeklyLabel(usage, ""));
+    return m ? Number(m[1]) * 86400 : WEEK_SECONDS;
+}
+
+// 균등 사용 기준선: 창 시간이 지난 비율만큼 썼다면 지금 몇 %인가 (표시 방향 반영).
+// 기준선을 그릴 수 없으면 -1.
+function paceDisplay(resetsAt, windowSec, nowSec, direction) {
+    var reset = num(resetsAt, 0);
+    var remaining = reset - num(nowSec, 0);
+    if (reset <= 0 || windowSec <= 0 || remaining <= 0 || remaining > windowSec) {
+        return -1;
+    }
+    return displayValue((1 - remaining / windowSec) * 100, direction);
+}
+
+function windowPace(usage, key, direction, nowSec, loading) {
+    if (usageLine(usage, key, direction, nowSec, loading).indexOf("%") < 0) {
+        return -1;
+    }
+    var w = section(usage, key);
+    return paceDisplay(w ? w.resets_at : 0, windowSeconds(usage, key), nowSec, direction);
+}
+
+// 모델별 한도는 주간(7일) 창입니다.
+function modelPace(usage, modelId, direction, nowSec, loading) {
+    if (modelUsageLine(usage, modelId, direction, nowSec, loading).indexOf("%") < 0) {
+        return -1;
+    }
+    var m = findModel(usage, modelId);
+    return paceDisplay(m ? m.resets_at : 0, WEEK_SECONDS, nowSec, direction);
+}
+
+// 창(session/weekly)의 남은 시간. 값이 `12%`로 보일 때만 쓰고("--", "!"이면 ""), reset 시각이 없어도 "".
+function windowResetShort(usage, key, direction, nowSec, loading) {
+    if (usageLine(usage, key, direction, nowSec, loading).indexOf("%") < 0) {
+        return "";
+    }
+    var w = section(usage, key);
+    var reset = w ? num(w.resets_at, 0) : 0;
+    return reset > 0 ? resetShort(reset - num(nowSec, 0)) : "";
 }
 
 // usage_line에서 남은 시간을 뺀 값 부분 ("12% · 4d" → "12%"; "--", "!"는 그대로).

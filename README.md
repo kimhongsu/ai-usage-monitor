@@ -16,7 +16,7 @@ This project is a KDE Plasma port of [Claude Code Usage Monitor](https://github.
 
 ## Features
 
-- **Panel:** for each enabled provider, two rows (`5h`, `7d`) of 10-segment bars with the usage percentage beside each bar (`40%`), plus a number badge like the original tray icon. For Claude Code, the Fable weekly limit gets its own small column. The time until reset is in the tooltip and the popup. The badge colour moves from orange through amber to red as usage reaches 50%, 70%, 85% and 95%.
+- **Panel:** for each enabled provider, two rows (`5h`, `7d`) of 10-segment bars with the usage percentage and the time until reset beside each bar (`40% 2h`, `6% 3d`), plus a number badge like the original tray icon. A dotted vertical line on each bar marks how much you could have used by now if you spread the limit evenly over its window: usage left of the line means you are within pace, right of it means you are using it faster. For Claude Code, the Fable weekly limit gets its own small column. The badge colour moves from orange through amber to red as usage reaches 50%, 70%, 85% and 95%.
 - **Several providers:** as in the original, each provider gets its own block, placed side by side, and the bars shrink to `ceil(10 / number of providers)` segments.
 - **Tooltip:** one summary line per provider, for example `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`.
 - Codex sends the window lengths itself; a window that is not 7 days (for example the 30-day window of the free plan) is labelled with its own length, such as `30d`.
