@@ -172,7 +172,16 @@ Item {
         readonly property var layoutState: Format.panelLayout(usage, providerId, compact.showPanelModel)
         readonly property string ownWeeklyLabel: Format.weeklyLabel(usage, compact.weeklyLabel)
 
-        implicitWidth: compact.leftPad + compact.barOffset + block.implicitWidth
+        // weekly 창이 7d가 아니면(예: `30d`) 라벨이 더 넓으므로 이 단위의 라벨 열만 넓힙니다.
+        TextMetrics {
+            id: ownLabelMetrics
+            font: labelMetrics.font
+            text: unit.ownWeeklyLabel
+        }
+        readonly property real labelWidth: Math.max(compact.labelWidth, Math.ceil(ownLabelMetrics.advanceWidth))
+        readonly property real barOffset: labelWidth + compact.valueGap
+
+        implicitWidth: compact.leftPad + unit.barOffset + block.implicitWidth
         width: implicitWidth
         height: 46 * compact.s
 
@@ -198,7 +207,7 @@ Item {
             visible: !unit.layoutState.weeklyOnly || unit.layoutState.modelRow
             x: compact.leftPad
             y: compact.row1Y
-            width: compact.labelWidth
+            width: unit.labelWidth
             height: compact.rowHeight
             text: unit.layoutState.weeklyOnly ? unit.ownWeeklyLabel : compact.sessionLabel
             color: compact.colors.label
@@ -210,7 +219,7 @@ Item {
         Text {
             x: compact.leftPad
             y: unit.layoutState.weeklyOnly && !unit.layoutState.modelRow ? compact.singleRowY : compact.row2Y
-            width: compact.labelWidth
+            width: unit.labelWidth
             height: compact.rowHeight
             text: unit.ownWeeklyLabel
             color: compact.colors.label
@@ -222,7 +231,7 @@ Item {
 
         ProviderBlock {
             id: block
-            x: compact.leftPad + compact.barOffset
+            x: compact.leftPad + unit.barOffset
             y: 0
             width: implicitWidth
             height: 46 * compact.s
@@ -245,8 +254,8 @@ Item {
             row1Y: compact.row1Y
             row2Y: compact.row2Y
             singleRowY: compact.singleRowY
-            labelWidth: compact.labelWidth
-            labelOffset: compact.barOffset
+            labelWidth: unit.labelWidth
+            labelOffset: unit.barOffset
             sessionLabel: compact.sessionLabel
             weeklyLabel: compact.weeklyLabel
         }
