@@ -4,7 +4,6 @@
  * 라벨 왼쪽 끝이 x=0이고, 막대는 barOffset에서 시작합니다. 값은 막대 오른쪽
  * valueGap 뒤에 막대 채움 색으로 쓰고, 남은 시간은 값 열 뒤 timeGap에 라벨 글꼴로 씁니다.
  * 열 폭은 부모가 정해 주므로 여러 줄의 막대, 값, 남은 시간이 정확히 맞춰집니다.
- * paceValue(0..100, 없으면 -1)가 있으면 균등 사용 기준선을 막대 위 세로 점선으로 긋습니다.
  */
 import QtQuick
 
@@ -38,10 +37,6 @@ Item {
     property bool overlayVisible: false
     property real overlayValue: 0
     property color overlayColor: "#F5A623"
-
-    // 균등 사용 기준선 (`.display`와 같은 방향의 %), -1이면 없음
-    property real paceValue: -1
-    property color paceColor: "#000000"
 
     property string valueText: ""
     property bool valueVisible: true
@@ -103,34 +98,6 @@ Item {
         value: row.overlayValue
         fillColor: row.overlayColor
         showTrack: false
-    }
-
-    // 균등 사용 기준선: 막대 높이의 세로 점선
-    Item {
-        id: paceLine
-        readonly property real lineWidth: Math.max(1, Math.round(2 * row.scaleFactor))
-        readonly property real dash: Math.max(1, Math.round(2 * row.scaleFactor))
-        readonly property real dashGap: Math.max(1, Math.round(2 * row.scaleFactor))
-        readonly property int dashCount: Math.max(1, Math.floor((row.height + dashGap) / (dash + dashGap)))
-        readonly property real extent: track.layout.extent
-        readonly property real centerX: Math.round(Math.max(0, Math.min(100, row.paceValue)) / 100 * extent)
-
-        visible: row.barVisible && row.paceValue >= 0
-        x: row.barOffset + Math.max(0, Math.min(extent - lineWidth, centerX - Math.floor(lineWidth / 2)))
-        y: Math.round((row.height - (dashCount * dash + (dashCount - 1) * dashGap)) / 2)
-        width: lineWidth
-        height: row.height - 2 * y
-
-        Repeater {
-            model: paceLine.dashCount
-            delegate: Rectangle {
-                required property int index
-                y: index * (paceLine.dash + paceLine.dashGap)
-                width: paceLine.lineWidth
-                height: paceLine.dash
-                color: row.paceColor
-            }
-        }
     }
 
     Text {

@@ -7,7 +7,6 @@
  *        7d만 있고 패널 모델이 있으면 모델 주간 한도)
  *   값(`12%`)은 막대 오른쪽 valueGap 뒤에 막대 채움 색으로 오른쪽 정렬해 쓰고,
  *   그 뒤 timeGap에 남은 시간(`3h`, `6d`, `25m`)을 라벨 글꼴로 씁니다 (모델·credits 줄은 없음).
- *   5h·7d·모델 막대에는 균등 사용 기준선(세로 점선)을 긋습니다 (credits 줄은 없음).
  *   패널 모델 열(설정 showPanelModel): 값 끝 + valueGap, 1행 모델 이름(12px + 1px), 2행 모델 막대 + 값
  *   값 열 폭은 지금 보이는 값 중 가장 긴 것에 맞춥니다.
  *   막대 폭은 칸 수 × 11 - 1 (칸 수 = ceil(10 / provider 수)).
@@ -70,9 +69,6 @@ Item {
     readonly property string creditsText: Format.creditsText(usage)
     readonly property string sessionReset: Format.windowResetShort(usage, "session", usageDirection, nowSec, loading)
     readonly property string weeklyReset: Format.windowResetShort(usage, "weekly", usageDirection, nowSec, loading)
-    readonly property real sessionPace: Format.windowPace(usage, "session", usageDirection, nowSec, loading)
-    readonly property real weeklyPace: Format.windowPace(usage, "weekly", usageDirection, nowSec, loading)
-    readonly property real modelPace: Format.modelPace(usage, modelId, usageDirection, nowSec, loading)
 
     readonly property real sessionValue: Format.windowDisplay(usage, "session", usageDirection)
     readonly property real weeklyValue: Format.windowDisplay(usage, "weekly", usageDirection)
@@ -183,8 +179,6 @@ Item {
         barVisible: block.weeklyOnly || block.sessionAvailable
         valueVisible: block.weeklyOnly || block.sessionAvailable
         valueText: block.row1Text
-        paceValue: block.weeklyOnly ? (block.creditsAvailable ? -1 : block.weeklyPace) : block.sessionPace
-        paceColor: block.colors.pace
         valueAlignment: Text.AlignRight
         timeText: block.row1Time
         timeGap: block.timeGap
@@ -221,8 +215,6 @@ Item {
         barVisible: true
         valueVisible: true
         valueText: block.row2Text
-        paceValue: block.modelRow ? block.modelPace : block.creditsAvailable ? -1 : block.weeklyPace
-        paceColor: block.colors.pace
         valueAlignment: Text.AlignRight
         timeText: block.row2Time
         timeGap: block.timeGap
@@ -268,8 +260,6 @@ Item {
 
         barValue: block.modelValue
         valueText: block.modelText
-        paceValue: block.modelPace
-        paceColor: block.colors.pace
         fillColor: block.pcolors.modelFill
         trackColor: block.colors.track
     }

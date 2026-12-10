@@ -16,7 +16,7 @@ Este proyecto es un port a KDE Plasma de [Claude Code Usage Monitor](https://git
 
 ## Características
 
-- **Panel:** para cada proveedor activado, dos filas (`5h`, `7d`) de barras de 10 segmentos con el porcentaje de uso y el tiempo hasta el restablecimiento junto a cada barra (`40% 2h`, `6% 3d`), además de una insignia numérica como la del icono de bandeja original. Una línea vertical punteada en cada barra marca cuánto podrías haber usado hasta ahora si repartieras el límite de forma uniforme en su periodo: si el uso queda a la izquierda vas con margen, y si queda a la derecha lo estás usando más rápido. Para Claude Code, el límite semanal de Fable tiene su propia columna pequeña. El color de la insignia pasa de naranja a ámbar y a rojo cuando el uso alcanza el 50%, 70%, 85% y 95%.
+- **Panel:** para cada proveedor activado, dos filas (`5h`, `7d`) de barras de 10 segmentos con el porcentaje de uso y el tiempo hasta el restablecimiento junto a cada barra (`40% 2h`, `6% 3d`), además de una insignia numérica como la del icono de bandeja original. Para Claude Code, el límite semanal de Fable tiene su propia columna pequeña. El color de la insignia pasa de naranja a ámbar y a rojo cuando el uso alcanza el 50%, 70%, 85% y 95%.
 - **Varios proveedores:** como en el original, cada proveedor tiene su propio bloque, colocados uno junto a otro, y las barras se reducen a `ceil(10 / número de proveedores)` segmentos.
 - **Tooltip (información emergente):** una línea de resumen por proveedor, por ejemplo `Claude Code 5h: 40.0% (1h 23m) | 7d: 6.0% (4d 15h)`.
 - Codex indica la duración de cada ventana; una ventana que no es de 7 días (por ejemplo, la de 30 días del plan gratuito) se etiqueta con su duración, como `30d`.
