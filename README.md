@@ -139,6 +139,22 @@ cargo test
 
 To add a provider, add an adaptor under `backend/src/providers/<id>/`, register it in `backend/src/providers/mod.rs`, and add an entry to the `PROVIDERS` table in `package/contents/code/format.js`. See [`docs/DESIGN.md`](docs/DESIGN.md).
 
+### Making a release
+
+`scripts/release.sh` builds and publishes a GitHub release from `main`:
+
+```bash
+rustup target add x86_64-unknown-linux-musl   # once
+scripts/release.sh 0.3.0 --dry-run            # build and package only, nothing is changed
+scripts/release.sh 0.3.0                      # publish v0.3.0
+```
+
+It sets the version in `backend/Cargo.toml`, `backend/Cargo.lock` and `package/metadata.json`, runs the backend tests, builds a statically linked backend for `x86_64-unknown-linux-musl` (ring's C code is compiled with `clang`), and puts the backend, the `.plasmoid` package, `SHA256SUMS` and the release notes in `dist/v<version>/`. After you confirm, it commits `release: <version>`, pushes `main` and the `v<version>` tag, creates the release with those files and checks the uploaded files against `SHA256SUMS`.
+
+- It stops unless the working tree is clean, `main` matches `origin/main`, the tag does not exist yet and `gh` is signed in.
+- If anything fails before the commit, or you answer no, the version files are put back.
+- The notes list the commit subjects since the previous tag. Use `--notes FILE` for your own notes and `--yes` to skip the question.
+
 ## Credits and license
 
 - Original project: [CodeZeno/Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor), Copyright (C) 2026 Code Zeno Pty Ltd, MIT License.

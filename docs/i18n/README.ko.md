@@ -139,6 +139,22 @@ cargo test
 
 provider를 추가하려면 `backend/src/providers/<id>/` 아래에 adaptor를 추가하고, `backend/src/providers/mod.rs`에 등록한 뒤, `package/contents/code/format.js`의 `PROVIDERS` 테이블에 항목을 추가하십시오. [`docs/DESIGN.md`](../DESIGN.md)를 참고하십시오.
 
+### Release 만들기
+
+`scripts/release.sh`는 `main`에서 GitHub release를 빌드하고 공개합니다.
+
+```bash
+rustup target add x86_64-unknown-linux-musl   # once
+scripts/release.sh 0.3.0 --dry-run            # build and package only, nothing is changed
+scripts/release.sh 0.3.0                      # publish v0.3.0
+```
+
+`backend/Cargo.toml`, `backend/Cargo.lock`, `package/metadata.json`의 버전을 바꾸고, backend 테스트를 실행한 뒤 `x86_64-unknown-linux-musl`용 정적 링크 backend를 빌드합니다(ring의 C 코드는 `clang`으로 컴파일). backend, `.plasmoid` 패키지, `SHA256SUMS`, release 노트는 `dist/v<version>/`에 만듭니다. 확인하면 `release: <version>`을 커밋하고, `main`과 `v<version>` 태그를 push한 뒤, 이 파일들로 release를 만들고 올라간 파일을 `SHA256SUMS`로 검증합니다.
+
+- 작업 트리가 깨끗하고, `main`이 `origin/main`과 같고, 태그가 아직 없고, `gh`에 로그인되어 있어야 진행합니다.
+- 커밋 전에 실패하거나 확인 질문에 아니라고 답하면 버전 파일을 원래대로 되돌립니다.
+- 노트에는 이전 태그 이후의 커밋 제목이 들어갑니다. 직접 쓴 노트는 `--notes FILE`, 확인 질문 생략은 `--yes`로 지정합니다.
+
 ## 크레딧 및 라이선스
 
 - 원본 프로젝트: [CodeZeno/Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor), Copyright (C) 2026 Code Zeno Pty Ltd, MIT License.

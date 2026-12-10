@@ -139,6 +139,22 @@ cargo test
 
 プロバイダーを追加するには、`backend/src/providers/<id>/` にアダプターを追加し、`backend/src/providers/mod.rs` に登録し、`package/contents/code/format.js` の `PROVIDERS` テーブルにエントリーを追加します。[`docs/DESIGN.md`](../DESIGN.md) を参照してください。
 
+### リリースの作成
+
+`scripts/release.sh` は `main` から GitHub リリースをビルドして公開します。
+
+```bash
+rustup target add x86_64-unknown-linux-musl   # once
+scripts/release.sh 0.3.0 --dry-run            # build and package only, nothing is changed
+scripts/release.sh 0.3.0                      # publish v0.3.0
+```
+
+`backend/Cargo.toml`、`backend/Cargo.lock`、`package/metadata.json` のバージョンを書き換え、バックエンドのテストを実行し、`x86_64-unknown-linux-musl` 向けに静的リンクしたバックエンドをビルドします（ring の C コードは `clang` でコンパイル）。バックエンド、`.plasmoid` パッケージ、`SHA256SUMS`、リリースノートは `dist/v<version>/` に作られます。確認すると `release: <version>` をコミットし、`main` と `v<version>` タグを push し、これらのファイルでリリースを作成して、アップロードされたファイルを `SHA256SUMS` で検証します。
+
+- 作業ツリーがクリーンで、`main` が `origin/main` と一致し、タグがまだ存在せず、`gh` にサインインしている場合にだけ進みます。
+- コミット前に失敗した場合や確認で「いいえ」と答えた場合は、バージョンファイルを元に戻します。
+- ノートには前のタグ以降のコミットの件名が入ります。独自のノートは `--notes FILE`、確認の省略は `--yes` で指定します。
+
 ## クレジットとライセンス
 
 - 元のプロジェクト: [CodeZeno/Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor)、Copyright (C) 2026 Code Zeno Pty Ltd、MIT License。

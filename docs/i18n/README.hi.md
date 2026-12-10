@@ -139,6 +139,22 @@ cargo test
 
 नया provider जोड़ने के लिए `backend/src/providers/<id>/` में एक adaptor जोड़ें, उसे `backend/src/providers/mod.rs` में register करें, और `package/contents/code/format.js` की `PROVIDERS` table में एक entry जोड़ें। देखें [`docs/DESIGN.md`](../DESIGN.md)।
 
+### Release बनाना
+
+`scripts/release.sh` `main` से GitHub release build और publish करता है:
+
+```bash
+rustup target add x86_64-unknown-linux-musl   # once
+scripts/release.sh 0.3.0 --dry-run            # build and package only, nothing is changed
+scripts/release.sh 0.3.0                      # publish v0.3.0
+```
+
+यह `backend/Cargo.toml`, `backend/Cargo.lock` और `package/metadata.json` में version बदलता है, backend tests चलाता है, `x86_64-unknown-linux-musl` के लिए statically linked backend build करता है (ring का C code `clang` से compile होता है), और backend, `.plasmoid` package, `SHA256SUMS` और release notes को `dist/v<version>/` में रखता है। आपकी पुष्टि के बाद यह `release: <version>` commit करता है, `main` और `v<version>` tag push करता है, इन files के साथ release बनाता है और upload हुई files को `SHA256SUMS` से जाँचता है।
+
+- यह तभी आगे बढ़ता है जब working tree साफ़ हो, `main` और `origin/main` एक जैसे हों, tag पहले से मौजूद न हो और `gh` में sign in हो।
+- अगर commit से पहले कुछ fail हो, या आप पुष्टि में ना कहें, तो version files पहले जैसी कर दी जाती हैं।
+- Notes में पिछले tag के बाद के commit subjects होते हैं। अपने notes के लिए `--notes FILE` और सवाल छोड़ने के लिए `--yes` इस्तेमाल करें।
+
 ## Credits और license
 
 - मूल प्रोजेक्ट: [CodeZeno/Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor), Copyright (C) 2026 Code Zeno Pty Ltd, MIT License।

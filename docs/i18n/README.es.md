@@ -139,6 +139,22 @@ cargo test
 
 Para añadir un proveedor, agrega un adaptador en `backend/src/providers/<id>/`, regístralo en `backend/src/providers/mod.rs` y añade una entrada a la tabla `PROVIDERS` de `package/contents/code/format.js`. Consulta [`docs/DESIGN.md`](../DESIGN.md).
 
+### Publicar una release
+
+`scripts/release.sh` compila y publica una release de GitHub desde `main`:
+
+```bash
+rustup target add x86_64-unknown-linux-musl   # once
+scripts/release.sh 0.3.0 --dry-run            # build and package only, nothing is changed
+scripts/release.sh 0.3.0                      # publish v0.3.0
+```
+
+Cambia la versión en `backend/Cargo.toml`, `backend/Cargo.lock` y `package/metadata.json`, ejecuta las pruebas del backend, compila un backend enlazado estáticamente para `x86_64-unknown-linux-musl` (el código C de ring se compila con `clang`) y deja el backend, el paquete `.plasmoid`, `SHA256SUMS` y las notas de la release en `dist/v<version>/`. Tras tu confirmación, hace el commit `release: <version>`, sube `main` y la etiqueta `v<version>`, crea la release con esos archivos y comprueba los archivos subidos con `SHA256SUMS`.
+
+- Solo continúa si el árbol de trabajo está limpio, `main` coincide con `origin/main`, la etiqueta aún no existe y `gh` tiene la sesión iniciada.
+- Si algo falla antes del commit, o respondes que no, los archivos de versión se restauran.
+- Las notas enumeran los asuntos de los commits desde la etiqueta anterior. Usa `--notes FILE` para tus propias notas y `--yes` para omitir la pregunta.
+
 ## Créditos y licencia
 
 - Proyecto original: [CodeZeno/Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor), Copyright (C) 2026 Code Zeno Pty Ltd, licencia MIT.

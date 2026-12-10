@@ -139,6 +139,22 @@ cargo test
 
 要添加提供商，请在 `backend/src/providers/<id>/` 下添加适配器，在 `backend/src/providers/mod.rs` 中注册，并在 `package/contents/code/format.js` 的 `PROVIDERS` 表中添加一项。参见 [`docs/DESIGN.md`](../DESIGN.md)。
 
+### 发布新版本
+
+`scripts/release.sh` 从 `main` 构建并发布 GitHub release：
+
+```bash
+rustup target add x86_64-unknown-linux-musl   # once
+scripts/release.sh 0.3.0 --dry-run            # build and package only, nothing is changed
+scripts/release.sh 0.3.0                      # publish v0.3.0
+```
+
+它会修改 `backend/Cargo.toml`、`backend/Cargo.lock` 和 `package/metadata.json` 中的版本号，运行后端测试，构建面向 `x86_64-unknown-linux-musl` 的静态链接后端（ring 的 C 代码用 `clang` 编译），并把后端、`.plasmoid` 包、`SHA256SUMS` 和发布说明放在 `dist/v<version>/` 中。确认后，它会提交 `release: <version>`，推送 `main` 和 `v<version>` 标签，用这些文件创建 release，并用 `SHA256SUMS` 校验上传后的文件。
+
+- 只有在工作区干净、`main` 与 `origin/main` 一致、标签尚不存在且 `gh` 已登录时才会继续。
+- 如果在提交前出错，或在确认时回答否，版本文件会被还原。
+- 发布说明列出上一个标签以来的提交标题。用 `--notes FILE` 指定自己的说明，用 `--yes` 跳过确认。
+
 ## 致谢与许可证
 
 - 原项目：[CodeZeno/Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor)，Copyright (C) 2026 Code Zeno Pty Ltd，MIT 许可证。
