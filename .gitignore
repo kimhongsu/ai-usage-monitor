@@ -1,3 +1,4 @@
 target/
 *.plasmoid
 .claude/settings.local.json
+dist/
